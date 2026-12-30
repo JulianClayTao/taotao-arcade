@@ -1,0 +1,26 @@
+{
+    "name": "taotao-arcade",
+    "version": "0.1.0",
+    "private": true,
+    "type": "module",
+    "engines": {
+        "node": ">=20"
+    },
+    "scripts": {
+        "dev": "node scripts/build.js watch:wx",
+        "dev:wx": "node scripts/build.js watch:wx",
+        "dev:web": "node scripts/build.js dev",
+        "check:rules": "node scripts/checkRules.js",
+        "format": "prettier --write .",
+        "test": "node --test",
+        "prebuild": "npm run check:rules && npm test",
+        "build": "node scripts/build.js wechat",
+        "build:web": "node scripts/build.js web",
+        "build:wx": "node scripts/build.js wechat"
+    },
+    "devDependencies": {
+        "acorn": "8.19.2",
+        "esbuild": "0.28.2",
+        "prettier": "3.10.1"
+    }
+}

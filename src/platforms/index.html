@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+        <meta name="theme-color" content="#9ee2fa" />
+        <link rel="icon" href="data:," />
+        <title>{{title}} · 淘淘街机厅</title>
+        <style>
+            body {
+                margin: 0;
+                background: #9ee2fa;
+                overflow: hidden;
+                overscroll-behavior: none;
+                padding: env(safe-area-inset-top) env(safe-area-inset-right)
+                    env(safe-area-inset-bottom) env(safe-area-inset-left);
+            }
+
+            canvas {
+                position: fixed;
+                inset: 0;
+                width: 100%;
+                height: 100%;
+                touch-action: none;
+                user-select: none;
+                -webkit-user-select: none;
+                -webkit-touch-callout: none;
+            }
+        </style>
+    </head>
+    <body>
+        <canvas aria-label="游戏画面" role="application">请使用支持 Canvas 的浏览器试玩。</canvas>
+        <script src="./game.js"></script>
+    </body>
+</html>
