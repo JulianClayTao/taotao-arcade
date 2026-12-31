@@ -1,14 +1,22 @@
 import { drawProduce } from './fruitBook.js';
 import { kindCount } from '../config/levels.js';
 import { themes } from '../config/themes.js';
+import { createImageLayer } from '../services/themeImages.js';
 
 const cell = 192;
 
-// 最后一格固定放该主题的密封外壳。两种隐藏状态共用贴图、光照和点击轮廓。
-function buildAtlas(createCanvas, { produce, cover, theme }) {
-    const side = themes[theme].coverSize;
-    const atlas = createCanvas(cell * 4, cell * 4);
-    const ctx = atlas.getContext('2d');
+// 缓存和直接绘制都用同一物件编号，密封时只绘制外壳。
+function drawCell(ctx, art, index, size) {
+    if (index === kindCount) {
+        const side = (themes[art.theme].coverSize * size) / cell;
+        ctx.drawImage(art.cover, -side / 2, -side / 2, side, side);
+    } else drawProduce(ctx, art.produce, index, 0, 0, (167 * size) / cell);
+}
+
+function buildAtlas(createCanvas, art) {
+    const layer = createImageLayer(createCanvas, cell * 4, cell * 4);
+    if (!layer) return null;
+    const { ctx, canvas } = layer;
     for (let index = kindCount; index >= 0; index--) {
         ctx.save();
         ctx.translate(((index % 4) + 0.5) * cell, (Math.floor(index / 4) + 0.5) * cell);
@@ -16,14 +24,26 @@ function buildAtlas(createCanvas, { produce, cover, theme }) {
         ctx.shadowBlur = 11;
         ctx.shadowOffsetX = 3;
         ctx.shadowOffsetY = 9;
-        if (index === kindCount) ctx.drawImage(cover, -side / 2, -side / 2, side, side);
-        else drawProduce(ctx, produce, index, 0, 0, 167);
+        drawCell(ctx, art, index, cell);
         ctx.restore();
     }
-    return atlas;
+    return canvas;
 }
 
-function drawFlat(ctx, atlas, items) {
+function readMask(layer, sheet) {
+    if (!sheet || !layer) return;
+    const { ctx, canvas } = layer;
+    const { width, height } = canvas;
+    try {
+        ctx.clearRect(0, 0, width, height);
+        ctx.drawImage(sheet, 0, 0, cell * 4, cell * 4, 0, 0, width, height);
+        return ctx.getImageData?.(0, 0, width, height)?.data;
+    } catch (error) {
+        console.warn('无法读取物件轮廓，改用圆形点选区域', error);
+    }
+}
+
+function drawFlat(ctx, atlas, art, items) {
     for (const p of items) {
         ctx.save();
         ctx.translate(p.x, p.y);
@@ -33,44 +53,49 @@ function drawFlat(ctx, atlas, items) {
             ctx.shadowColor = '#ffcf08';
             ctx.shadowBlur = 8 + p.glow * 8;
         }
-        ctx.drawImage(
-            atlas,
-            (p.index % 4) * cell,
-            Math.floor(p.index / 4) * cell,
-            cell,
-            cell,
-            -p.size / 2,
-            -p.size / 2,
-            p.size,
-            p.size
-        );
+        if (atlas) {
+            ctx.drawImage(
+                atlas,
+                (p.index % 4) * cell,
+                Math.floor(p.index / 4) * cell,
+                cell,
+                cell,
+                -p.size / 2,
+                -p.size / 2,
+                p.size,
+                p.size
+            );
+        } else drawCell(ctx, art, p.index, p.size);
         ctx.restore();
     }
 }
 
-export function createProduce(createCanvas, art, createFruitMeshes) {
+export function createProduce(createCanvas, initial, createFruitMeshes) {
+    let art;
     let atlas;
     let opacity;
     let meshes;
     let previous = [];
-    const mask = createCanvas(256, 256);
-    const sample = mask.getContext('2d', { willReadFrequently: true });
+    const mask = createImageLayer(createCanvas, 256, 256, { willReadFrequently: true });
     const cache = new Map();
 
     function setAtlas(next) {
         const { theme } = next;
+        art = next;
         // 切换时一起换掉纹理、碰撞轮廓和点选缓存，复用同一个 WebGL 上下文。
         previous = [];
         if (!cache.has(theme)) {
             const sheet = buildAtlas(createCanvas, next);
-            sample.clearRect(0, 0, mask.width, mask.height);
-            sample.drawImage(sheet, 0, 0, cell * 4, cell * 4, 0, 0, mask.width, mask.height);
-            const alpha = sample.getImageData?.(0, 0, mask.width, mask.height)?.data;
-            cache.set(theme, { sheet, alpha });
+            cache.set(theme, { sheet, alpha: readMask(mask, sheet) });
         }
         const current = cache.get(theme);
         atlas = current.sheet;
         opacity = current.alpha;
+        if (!atlas) {
+            meshes?.dispose();
+            meshes = null;
+            return;
+        }
         try {
             if (meshes) meshes.setAtlas(atlas, theme);
             else meshes = createFruitMeshes?.(createCanvas, atlas, theme);
@@ -81,13 +106,13 @@ export function createProduce(createCanvas, art, createFruitMeshes) {
         }
     }
 
-    setAtlas(art);
+    setAtlas(initial);
     return {
         setAtlas,
         draw(ctx, items, height) {
             previous = items;
             if (meshes) meshes.draw(ctx, items, height);
-            else drawFlat(ctx, atlas, items);
+            else drawFlat(ctx, atlas, art, items);
         },
 
         drawDragon(ctx, points, time, power, golden) {

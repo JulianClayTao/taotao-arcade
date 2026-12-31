@@ -5,6 +5,7 @@ import { themes } from '../config/themes.js';
 import { recordDay } from '../utils/records.js';
 import { box, line, oval, label, gradient } from '../../../utils/canvas.js';
 import { themeStyles } from '../config/themeStyles.js';
+import { drawLogo } from '../services/themeImages.js';
 
 const tabs = ['book', 'rank', 'achieve'];
 const captions = ['图鉴', '排行榜', '成就'];
@@ -120,7 +121,7 @@ export function drawLobby(ctx, state, layout, art, time, alpha = 1) {
     ctx.shadowBlur = 5;
     label(ctx, '云游客', lantern ? 79 : 85, 34, lantern ? 14 : 16, lantern ? '#ffe4ad' : ink, 850);
     const w = lantern ? Math.min(168, h * 0.24) : Math.min(205, h * 0.27);
-    ctx.drawImage(art.logo, 195 - w / 2, h * 0.029, w, w * 0.527);
+    drawLogo(ctx, art.logo, 195 - w / 2, h * 0.029, w, w * 0.527);
     const date = new Date();
     const dateTitle = '今日挑战  ·  ' + (date.getMonth() + 1) + '月' + date.getDate() + '日';
     const progress = state.stats.day === recordDay(date) ? state.stats.todayBest : 0;

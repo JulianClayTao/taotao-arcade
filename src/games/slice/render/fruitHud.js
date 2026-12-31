@@ -3,6 +3,7 @@ import { drawLanternHud } from './lanternHud.js';
 import { capacity } from '../utils/board.js';
 import { box, line, oval, label, finish, gradient } from '../../../utils/canvas.js';
 import { themeStyles } from '../config/themeStyles.js';
+import { drawLogo } from '../services/themeImages.js';
 
 const ivory = '#fff1cd';
 const names = ['撤回', '提示', '洗牌'];
@@ -38,7 +39,7 @@ function raisedLabel(ctx, text, x, y, size, color) {
 }
 
 function header(ctx, board, logo, style, practice) {
-    if (logo) ctx.drawImage(logo, 10, 0, 94, 47);
+    if (logo) drawLogo(ctx, logo, 10, 0, 94, 47);
     else {
         ctx.save();
         ctx.translate(55, 25);

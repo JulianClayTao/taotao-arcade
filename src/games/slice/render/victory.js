@@ -5,6 +5,7 @@ import { glint } from './motifBurst.js';
 import { grades, medals, skills } from '../config/skills.js';
 import { themes } from '../config/themes.js';
 import { box, line, oval, label, gradient } from '../../../utils/canvas.js';
+import { drawLogo } from '../services/themeImages.js';
 
 const gold = '#ffda7c';
 const white = '#fffbdf';
@@ -170,7 +171,7 @@ export function drawVictory(ctx, art, h, show, poster = false) {
     }
     ctx.save();
     ctx.globalAlpha = reveal;
-    ctx.drawImage(art.logo, 151, 14, 88, 46);
+    drawLogo(ctx, art.logo, 151, 14, 88, 46);
     const heading = preview ? '通关演出预览' : '双关通关';
     gild(ctx, heading, top - 20 - (1 - reveal) * 26, preview ? 31 : 39, dark);
     label(ctx, themes[theme].name + '   ✦   ' + title, 195, top + 14, 15, gold, 900);

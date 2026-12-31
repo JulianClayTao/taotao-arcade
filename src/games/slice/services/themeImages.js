@@ -1,5 +1,23 @@
 import { themes } from '../config/themes.js';
 
+// 部分设备有离屏接口，但无法分配指定尺寸的画布。只放弃这层缓存，仍使用原始贴图。
+export function createImageLayer(createCanvas, width, height, options) {
+    try {
+        const canvas = createCanvas(width, height);
+        const ctx = canvas?.getContext('2d', options);
+        if (ctx) return { canvas, ctx };
+    } catch (error) {
+        console.warn('无法创建离屏画布，改用原图', error);
+    }
+    return null;
+}
+
+export function drawLogo(ctx, logo, x, y, width, height) {
+    // 果园标题与大厅按钮共用图集，直接绘制时仍只取标题区域。
+    if (logo.brand) ctx.drawImage(logo.brand, 36, 30, 1168, 700, x, y, width, height);
+    else ctx.drawImage(logo, x, y, width, height);
+}
+
 function filesFor(theme, modern) {
     if (!modern) return ['clouds.jpg', 'jade.jpg'];
     const { atlas, hall, table, coverAtlas } = themes[theme];
@@ -46,9 +64,10 @@ export function createThemeImages(loadImage, createCanvas, modern) {
         await Promise.all(filesFor(theme, modern).map(fetchImage));
         if (disposed) return;
         if (modern && theme === 'orchard' && !images.orchardTitle) {
-            const logo = createCanvas(480, 264);
-            logo.getContext('2d').drawImage(images.brand, 36, 30, 1168, 700, 0, 0, 480, 264);
-            images.orchardTitle = logo;
+            const logo = createImageLayer(createCanvas, 480, 264);
+            const source = { brand: images.brand };
+            if (logo) drawLogo(logo.ctx, source, 0, 0, 480, 264);
+            images.orchardTitle = logo?.canvas ?? source;
         }
         ready.add(theme);
     }
