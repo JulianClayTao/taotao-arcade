@@ -23,12 +23,12 @@ export function createJadeAudio(createSound, theme = 'jade') {
     let lastLanternCue;
     let lastTap;
     let previousLead;
-    let reply;
+    let sequence;
 
     function resetTiming() {
         lastTap = lastBump = lastImpact = -Infinity;
         previousLead = null;
-        reply = null;
+        sequence = null;
         lastRocket = lastFireworks = lastLanternCue = -Infinity;
     }
 
@@ -170,15 +170,15 @@ export function createJadeAudio(createSound, theme = 'jade') {
 
     // 跟随画面时间，停帧不会补响。新一轮消除只替换尚未触发的声响。
     function advance(dt) {
-        if (!reply || dt <= 0) return;
-        reply.age += dt;
-        while (reply.index < reply.events.length) {
-            const [at, channel, rate, volume] = reply.events[reply.index];
-            if (reply.age < at) return;
+        if (!sequence || dt <= 0) return;
+        sequence.age += dt;
+        while (sequence.index < sequence.events.length) {
+            const [at, channel, rate, volume] = sequence.events[sequence.index];
+            if (sequence.age < at) return;
             strike(channel, rate, volume);
-            reply.index++;
+            sequence.index++;
         }
-        reply = null;
+        sequence = null;
     }
 
     function sky(name, rank) {
@@ -203,7 +203,7 @@ export function createJadeAudio(createSound, theme = 'jade') {
     }
 
     function play(name, value = 0, kind) {
-        if (name === 'select' || name === 'pop') reply = null;
+        if (name === 'select' || name === 'pop') sequence = null;
         // 技能事件的两个参数是演出编号和稀有度，和普通碰撞的力度、物件编号分开处理。
         const skill = castSounds[theme][value];
         if (Array.isArray(skill?.[name])) return castSkill(skill, name, kind);
@@ -295,11 +295,11 @@ export function createJadeAudio(createSound, theme = 'jade') {
             case 'slam': {
                 lastImpact = Date.now();
                 const heavy = name === 'slam';
+                const cue = impact && profile[impact[0]];
+                const events = lantern ? cue?.replies : sounds.replies[kind];
+                sequence = events ? { events, age: 0, index: 0 } : null;
                 if (lantern) {
                     // 独立消除声在前，压低共用鼓点和材质声。连爆仍逐次升调。
-                    const cue = impact && profile[impact[0]];
-                    const events = cue?.replies;
-                    reply = events ? { events, age: 0, index: 0 } : null;
                     lastLanternCue = lastImpact;
                     const backing = events ? 0.25 : 0.44;
                     accent(impact, cue?.impactGain ?? 0.28);
@@ -309,19 +309,25 @@ export function createJadeAudio(createSound, theme = 'jade') {
                     return strike('festive', rate, volume * backing);
                 }
                 const weight = 1 + 0.55 * (pitch - 1);
-                accent(impact, heavy ? 0.83 : 0.71, 1.06 - chain * 0.05);
-                // 果汁破裂的主峰晚约 90 毫秒，叠一声短触点对齐画面，连爆加重低频。
+                accent(impact, heavy ? 1.08 : 1, 1.06 - chain * 0.05);
+                // 让出物件动作声的空间，连爆仍保留更低、更重的撞击。
+                let backing = 1;
+                if (events) backing = theme === 'jade' ? 0.27 : 0.48;
                 if (fruit) {
                     if (!impact) strike('land', heavy ? 0.96 : 1.12, 0.25);
-                    if (!heavy) return strike('hit', 1.05 * weight, 0.69);
-                    return strike('slam', (1.04 - chain * 0.08) * weight, 0.72 + chain * 0.06);
+                    if (!heavy) return strike('hit', 1.05 * weight, 0.69 * backing);
+                    return strike(
+                        'slam',
+                        (1.04 - chain * 0.08) * weight,
+                        (0.72 + chain * 0.06) * backing
+                    );
                 }
                 if (!impact) strike('land', metal ? 1.07 : 1.25, heavy ? 0.35 : 0.26);
-                if (!heavy) return strike('hit', weight, metal ? 0.74 : 0.62);
+                if (!heavy) return strike('hit', weight, (metal ? 0.74 : 0.62) * backing);
                 return strike(
                     'slam',
                     (1 - chain * 0.1) * weight,
-                    (metal ? 0.8 : 0.69) + chain * 0.045
+                    ((metal ? 0.8 : 0.69) + chain * 0.045) * backing
                 );
             }
             case 'combo':

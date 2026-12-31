@@ -2,7 +2,7 @@ import { clamp, smooth } from './jadeCast.js';
 import { drawProduce } from './fruitBook.js';
 import { drawRam } from './lanternRam.js';
 import { drawSalute } from './lanternSky.js';
-import { koi, glint } from './motifBurst.js';
+import { koi, glint, drawBurst } from './motifBurst.js';
 import { coin, glow, lamp, sparks, cracker, envelope } from './lanternMagic.js';
 import { line, oval, finish, gradient } from '../../../utils/canvas.js';
 
@@ -169,7 +169,7 @@ function silk(ctx, t, spread, event, produce) {
 }
 
 // 橘瓣沿切线翻开，果汁比果肉飞得远，叶子留在两股汁液之间。
-export function citrus(ctx, t, spread) {
+function citrus(ctx, t, spread) {
     ctx.rotate(-0.56 + 1.5 * t);
     const pulp = gradient(ctx, -12, 8, '#fff373', '#ff7a00');
     for (let i = 0; i < 7; i++) {
@@ -207,7 +207,7 @@ export function citrus(ctx, t, spread) {
 }
 
 // 青花盘接住三颗弹起的饺子，水汽在落盘后继续上升。
-export function jiaozi(ctx, t, spread, event, produce) {
+function jiaozi(ctx, t, spread, event, produce) {
     const width = 14 + spread * 43;
     const y = 24 + 4 * Math.sin(17 * t);
     oval(ctx, 0, y + 5, width, 13, '#bfeeff', '#2c689d', 2);
@@ -261,7 +261,7 @@ function streamers(ctx, t, spread) {
     }
 }
 
-export function lion(ctx, t, spread, event, produce) {
+function lion(ctx, t, spread, event, produce) {
     streamers(ctx, t, spread);
     // 第三记重鼓带动狮头跃起，三道鼓纹由近到远依次展开。
     for (const beat of [0, 0.12, 0.23]) {
@@ -279,7 +279,7 @@ export function lion(ctx, t, spread, event, produce) {
     drawProduce(ctx, produce, event.kind, 0, 0, 78);
 }
 
-export function blessing(ctx, t, spread, event, produce) {
+function blessing(ctx, t, spread, event, produce) {
     const stamp = Math.min(1, t / 0.23);
     const fly = Math.max(0, (t - 0.23) / 0.77);
     if (fly > 0) {
@@ -309,35 +309,25 @@ export function blessing(ctx, t, spread, event, produce) {
 }
 
 // 时长按年货编号排列，普通消除在翻面阶段淡出。烟花在盘面上方多留一段余辉。
-export const lanternLife = [0.61, 0.45, 0.54, 0.64, 0.56, 0.58, 0.45, 0.54, 0.45, 0.54, 1, 0.45];
-const displays = [
-    street,
-    citrus,
-    river,
-    packet,
-    stringCrackers,
-    goldenRam,
-    jiaozi,
-    treasure,
-    lion,
-    silk,
-    drawSalute,
-    blessing
+export const lanternBursts = [
+    { life: 0.61, draw: street },
+    { life: 0.45, draw: citrus },
+    { life: 0.54, draw: river },
+    { life: 0.64, draw: packet },
+    { life: 0.56, draw: stringCrackers },
+    { life: 0.58, draw: goldenRam },
+    { life: 0.45, draw: jiaozi },
+    { life: 0.54, draw: treasure },
+    { life: 0.45, draw: lion },
+    { life: 0.54, draw: silk },
+    { life: 1, draw: drawSalute },
+    { life: 0.45, draw: blessing }
 ];
 
 export function drawLanternBurst(ctx, event, produce, preview) {
-    const draw = displays[event.kind];
-    if (!draw) return;
+    const draw = lanternBursts[event.kind]?.draw;
+    if (draw !== drawSalute) return drawBurst(ctx, event, draw, produce);
     ctx.save();
-    if (draw === drawSalute) {
-        drawSalute(ctx, event, preview);
-    } else {
-        const t = event.age / event.life;
-        const spread = 1 - (1 - t) ** 2.65;
-        const scale = (0.73 + event.power * 0.2) * (0.55 + 0.45 * Math.min(1, t * 4.5));
-        ctx.globalAlpha = Math.min(1, 9 * t, (1 - t) * 2.5);
-        ctx.scale(scale, scale);
-        draw(ctx, t, spread, event, produce);
-    }
+    drawSalute(ctx, event, preview);
     ctx.restore();
 }

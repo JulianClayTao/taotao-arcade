@@ -1,5 +1,5 @@
 import { center } from './layout.js';
-import { glint } from './motifBurst.js';
+import { glint, drawMotif, motifLife } from './motifBurst.js';
 import { blastPalettes } from './themeBurst.js';
 import { landingRandom } from '../utils/pile.js';
 import { line, oval, finish, gradient } from '../../../utils/canvas.js';
@@ -13,7 +13,7 @@ function spray(type, x, y, kind, amount) {
     const win = type === 'win';
     const force = type === 'slam' ? 1.06 + 0.09 * amount : 1;
     const random = landingRandom(Math.floor(17 * x + 37 * y), kind + 1);
-    const count = win ? 72 : Math.round(38 * force);
+    const count = win ? 72 : Math.round(24 * force);
     const bits = [];
     for (let i = 0; i < count; i++) {
         const angle = (turn * (i + random())) / count;
@@ -39,7 +39,17 @@ function spray(type, x, y, kind, amount) {
             size: chunk ? 6 + random() * 6 : 1.5 + random() * 3.6
         });
     }
-    return { type, x, y, kind, force, bits, age: 0, life: win ? 2.06 : 0.36 };
+    return {
+        type,
+        x,
+        y,
+        kind,
+        power: force,
+        glaze: colors[kind],
+        bits,
+        age: 0,
+        life: win ? 2.06 : motifLife
+    };
 }
 
 function pulp(ctx, kind) {
@@ -104,7 +114,7 @@ function splash(ctx, event) {
     ctx.rotate(0.12 * event.kind + 0.27 * t);
     for (let i = 0; i < 9; i++) {
         ctx.rotate(turn / 9);
-        const r = event.force * (14 + (64 + 19 * Math.sin(i * 4.2)) * spread);
+        const r = event.power * (14 + (64 + 19 * Math.sin(i * 4.2)) * spread);
         const start = r * (0.08 + 0.85 * t);
         const width = (1 - t) * 11;
         const bend = Math.sin(i * 2) * r * 0.22;
@@ -122,7 +132,7 @@ function splash(ctx, event) {
         oval(ctx, r - 1, bend - 1, 2.4, 1.3, milk);
     }
     if (t < 0.61) {
-        const r = (1 - t / 0.61) * 51 * event.force;
+        const r = (1 - t / 0.61) * 51 * event.power;
         const glow = ctx.createRadialGradient(0, 0, 0, 0, 0, r);
         glow.addColorStop(0, '#ffffff');
         glow.addColorStop(0.34, light);
@@ -140,7 +150,7 @@ function shock(ctx, event) {
     for (let i = 0; i < waves; i++) {
         const t = (event.age - i * 0.048) / 0.256;
         if (t < 0 || t >= 1) continue;
-        const r = 16 + event.force * (1 - (1 - t) ** 3) * (111 - i * 22);
+        const r = 16 + event.power * (1 - (1 - t) ** 3) * (111 - i * 22);
         ctx.save();
         ctx.globalAlpha = (1 - t) ** 1.45;
         oval(ctx, 0, 0, r, r, null, main + '8c', 16 * (1 - t));
@@ -287,18 +297,19 @@ export function createFruitBurst() {
             if (amount >= 2) caption = { x, y, amount, age: 0, life: 0.44 };
             return;
         }
-        if (type === 'hit' || type === 'slam' || type === 'win') {
-            events.push(spray(type, x, y, kind, amount));
-        } else {
-            const life = type === 'bump' || type === 'break' ? 0.137 : 0.25;
-            events.push({ type, x, y, kind, amount, life, age: 0 });
-        }
+        const burst = type === 'hit' || type === 'slam' || type === 'win';
+        const life = type === 'bump' || type === 'break' ? 0.137 : 0.25;
+        const event = burst
+            ? spray(type, x, y, kind, amount)
+            : { type, x, y, kind, amount, life, age: 0 };
+        events.push(event);
         if (events.length > 32) events.shift();
+        return event;
     }
 
-    function draw(ctx, dt) {
+    function draw(ctx, dt, produce, scale = 1) {
         frame++;
-        if (!events.length && !trails.length && !caption) return;
+        if (!events.length && !trails.length && !caption) return false;
         ctx.save();
         ctx.lineCap = 'round';
         ctx.lineJoin = 'round';
@@ -315,12 +326,14 @@ export function createFruitBurst() {
             }
             ctx.save();
             ctx.translate(event.x, event.y);
+            if (scale !== 1) ctx.scale(scale, scale);
             if (event.bits) {
                 if (event.type !== 'win') {
                     shock(ctx, event);
                     splash(ctx, event);
                 }
                 fragments(ctx, event);
+                if (event.type !== 'win') drawMotif(ctx, event, 'orchard', produce);
             } else pulse(ctx, event);
             ctx.restore();
         }
@@ -330,6 +343,7 @@ export function createFruitBurst() {
             else banner(ctx, caption);
         }
         ctx.restore();
+        return events.length > 0 || trails.length > 0 || !!caption;
     }
 
     function clear() {

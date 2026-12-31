@@ -68,7 +68,7 @@ export function createGame(
     const state = {
         stats,
         panel: null,
-        listenKind: null,
+        bookPreview: null,
         home: !checkpoint && modern && !!(openLobby || record),
         entering: null,
         recorded: false,
@@ -919,8 +919,8 @@ export function createGame(
             if (event.repeat) return false;
             if (event.key === 'Escape') {
                 state.panel = null;
-                if (state.listenKind !== null) sound.stop();
-                state.listenKind = null;
+                if (state.bookPreview) sound.stop();
+                state.bookPreview = null;
                 fx.clear();
             } else if (event.key.toLowerCase() === 'm') action('sound');
             else return false;
@@ -962,18 +962,16 @@ export function createGame(
             vibrate?.(8);
         } else if (id === 'replay' || id.startsWith('listen')) {
             const replay = id === 'replay';
-            if (!replay) state.listenKind = Number(id.slice(6));
-            if (replay) play('hit', 1, state.listenKind);
-            else play('select', 0, state.listenKind);
-            // 图鉴只试放当前年货，不触发盘面结算、收集或组合技。
-            if (state.theme === 'lantern') {
-                const pos = bookCenter(layout, state.listenKind);
-                fx.clear();
-                fx.emit('hit', pos.x, pos.y, state.listenKind, replay ? 0.76 : 0);
-            }
+            const kind = replay ? state.bookPreview.kind : Number(id.slice(6));
+            if (replay) play('hit', 1, kind);
+            else play('select', 0, kind);
+            // 图鉴复用对局的消除动画，不触发盘面结算、收集或组合技。
+            const pos = bookCenter(layout, kind);
+            fx.clear();
+            state.bookPreview = fx.emit('hit', pos.x, pos.y, kind, replay ? 0.76 : 0);
         } else {
-            if (state.listenKind !== null) fx.clear();
-            state.listenKind = null;
+            if (state.bookPreview) fx.clear();
+            state.bookPreview = null;
             state.panel = id === 'close' ? null : id;
             play('select');
         }
@@ -1009,10 +1007,12 @@ export function createGame(
             drawFruitHud(ctx, state, layout, art.logo);
             ctx.restore();
         }
-        const previewing = state.panel === 'book' && state.theme === 'lantern';
+        const previewing = state.panel === 'book';
         if (!previewing) fx.draw(ctx, dt, art.produce);
         if (t < 0.34) drawLobby(ctx, state, layout, art, time, 1 - ease(t / 0.34));
-        if (previewing && state.listenKind !== null) return fx.draw(ctx, dt, art.produce, 0.68);
+        if (previewing && state.bookPreview) {
+            return fx.draw(ctx, dt, art.produce, state.theme === 'lantern' ? 0.68 : 0.8);
+        }
         if (loadingTheme || (state.notice && time < noticeUntil)) {
             const text = loadingTheme ? '正在加载主题…' : state.notice;
             const y = layout.height * 0.25;

@@ -28,6 +28,8 @@ const windows = [
     [376, 143, 4]
 ];
 const bloomColors = ['#ffc549', '#72ebff', '#ffcb44', '#ff4436', '#ff8292', '#ffe17c'];
+// 普通年货借用灯笼、涟漪、方孔、短星、花瓣、长柳六种烟花轮廓。
+const outlines = [0, 4, 1, 2, 3, 5, 1, 2, 3, 4, null, 0];
 
 function halo(ctx, x, y, r, color, intensity) {
     if (intensity < 0.01) return;
@@ -163,7 +165,7 @@ function flare(ctx, s, sy) {
     const colors = [s.color, s.form === 1 ? '#9bedff' : '#ffd774', '#fff9ca'];
     for (let layer = 0; layer < 3; layer++) {
         ctx.strokeStyle = colors[layer];
-        ctx.lineWidth = [1.21, 0.64, 1.15][layer];
+        ctx.lineWidth = [1.21, 0.64, 1.15][layer] * (s.local ? 1.6 : 1);
         ctx.globalAlpha = fade * [0.55, 0.58, 0.91][layer];
         ctx.beginPath();
         for (let i = 0; i < s.stars.length; i++) {
@@ -226,7 +228,8 @@ function trail(ctx, s, sy) {
         if (u < 0) break;
         const p = trajectory(s, sy, u);
         ctx.globalAlpha = (1 - i / 17) * fade;
-        line(ctx, [last.x, last.y, p.x, p.y], i < 4 ? '#fffad0' : s.color, 2.1 - i * 0.106);
+        const width = (2.1 - i * 0.106) * (s.local ? 1.85 : 1);
+        line(ctx, [last.x, last.y, p.x, p.y], i < 4 ? '#fffad0' : s.color, width);
         ctx.fillStyle = '#ffdb80';
         ctx.fillRect(p.x + Math.sin(i * 17.8 + s.end) * i * 0.39, p.y, 1.22, 1.36);
         last = p;
@@ -257,9 +260,17 @@ export function drawSalute(ctx, event, preview) {
     }
     const s = event.shell;
     s.age = event.age;
-    if (!preview) ctx.globalCompositeOperation = 'lighter';
-    else
-        halo(ctx, s.end, s.alt, 93, '#201446', smooth(event.age * 4) * smooth((1 - event.age) * 4));
+    // 浅色图鉴临时衬一片夜空，余辉散尽后恢复卡片。
+    if (preview) {
+        const sky = ctx.createRadialGradient(s.end, s.alt, 0, s.end, s.alt, 119);
+        sky.addColorStop(0, '#120e36');
+        sky.addColorStop(0.58, '#191039f7');
+        sky.addColorStop(1, '#16103c00');
+        ctx.globalAlpha = smooth(event.age * 4) * smooth((1 - event.age) * 4);
+        ctx.fillStyle = sky;
+        ctx.fillRect(s.end - 119, s.alt - 119, 238, 238);
+    }
+    ctx.globalCompositeOperation = 'lighter';
     trail(ctx, s, 1);
     // 飞行结束后加速星屑的飘落，下一轮消除开始前收净。
     s.age = s.flight + (event.age - s.flight) * 2.15;
@@ -329,7 +340,7 @@ export function createLanternSky(play) {
                 force >= 2,
                 0,
                 false,
-                force >= 4 ? form : undefined
+                form ?? outlines[kind]
             );
             if (force >= 2)
                 launch(x, y, 195 - side * 117, 82, form === 1 ? '#48edff' : '#ff6778', false, 0.17);

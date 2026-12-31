@@ -46,7 +46,7 @@ export function bookAt(state, layout, x, y) {
     const dy = Math.max(0, Math.abs(y - layout.height / 2) - (panel.height / 2 - 28));
     if (dx * dx + dy * dy > 28 ** 2) return 'close';
     if (state.panel === 'book') {
-        if (state.theme === 'lantern' && state.listenKind != null) {
+        if (state.bookPreview) {
             if (Math.abs(x - replayX) <= 64 && Math.abs(localY - replayY) <= 20) return 'replay';
         }
         for (let kind = 0; kind < themes[state.theme].items.length; kind++) {
@@ -106,7 +106,7 @@ function progress(ctx, caption, count, total, { ink, shade, raised, base, shadow
     label(ctx, count + ' / ' + total, 311, 78, 14, shadow, 900);
 }
 
-function collection(ctx, { stats, theme, listenKind, muted }, art) {
+function collection(ctx, { stats, theme, bookPreview, muted }, art) {
     const style = themeStyles[theme];
     const { ink, shade, paper, trim } = style;
     const { items: names } = themes[theme];
@@ -114,14 +114,19 @@ function collection(ctx, { stats, theme, listenKind, muted }, art) {
     progress(ctx, '已收集', seen.length, names.length, style);
     names.forEach((name, kind) => {
         const { x, y } = card(kind);
-        const selected = kind === listenKind;
+        const selected = kind === bookPreview?.kind;
         const open = seen.includes(kind);
         const fill = open ? gradient(ctx, y, y + 95, '#fff', paper) : shade;
         box(ctx, x - 34, y + 2, 68, 95, 15, trim);
         box(ctx, x - 34, y, 68, 95, 15, fill, open ? trim : '#ffffff9f', 1.2);
         ctx.save();
         if (selected) box(ctx, x - 34, y, 68, 95, 15, null, style.base, 2.4);
-        ctx.globalAlpha = open || (selected && theme === 'lantern') ? 1 : 0.36;
+        ctx.globalAlpha = open || selected ? 1 : 0.36;
+        // 让正在运动的物件暂时代替静态图标，跟随同一次消除恢复，避免两张图重叠。
+        if (selected && theme !== 'lantern') {
+            const t = bookPreview.age / bookPreview.life;
+            ctx.globalAlpha = Math.min(1, Math.max(0, 1 - 7 * t, (t - 0.61) * 4));
+        }
         oval(ctx, x, y + 61, 20, 3.6, '#9c5a1928');
         drawProduce(ctx, art.produce, kind, x, y + 34, 61);
         ctx.restore();
@@ -134,10 +139,10 @@ function collection(ctx, { stats, theme, listenKind, muted }, art) {
             ink
         );
     });
-    if (theme === 'lantern' && listenKind != null) {
+    if (bookPreview) {
         const caption = muted ? '静音 · ' : '试听 · ';
-        label(ctx, caption + names[listenKind], 125, replayY, 15, ink, 800);
-        const fill = gradient(ctx, replayY - 17, replayY + 17, '#e44b21', style.base);
+        label(ctx, caption + names[bookPreview.kind], 125, replayY, 15, ink, 800);
+        const fill = gradient(ctx, replayY - 17, replayY + 7, style.raised, style.base);
         box(ctx, replayX - 61, replayY - 15, 122, 34, 17, style.shadow);
         box(ctx, replayX - 61, replayY - 17, 122, 33, 17, fill, style.shine, 2);
         ctx.beginPath();
@@ -151,7 +156,6 @@ function collection(ctx, { stats, theme, listenKind, muted }, art) {
     }
     let tip =
         seen.length === names.length ? '图鉴已集齐 · 点物件试听' : '点物件试听 · 消除一组点亮图鉴';
-    if (listenKind != null) tip = '试听 · ' + names[listenKind] + '  /  再点一次重听';
     if (muted) tip = '音效已关闭，请在大厅设置中开启';
     label(ctx, tip, center, 432, 13, ink, 700);
 }

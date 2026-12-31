@@ -1,7 +1,7 @@
 import { center } from './layout.js';
-import { glint, drawMotif } from './motifBurst.js';
+import { glint, drawMotif, motifLife } from './motifBurst.js';
 import { blastPalettes } from './themeBurst.js';
-import { lanternLife, drawLanternBurst } from './lanternBurst.js';
+import { lanternBursts, drawLanternBurst } from './lanternBurst.js';
 import { line, finish } from '../../../utils/canvas.js';
 
 const turn = Math.PI * 2;
@@ -551,7 +551,7 @@ function burst(type, x, y, kind, power, glazes, delay = 0) {
         count = Math.floor(22 * power);
         pieces = Math.floor(7 * power);
         duration = 0.34;
-        life = 0.47;
+        life = motifLife;
     } else if (impact) {
         count = Math.floor(46 * power);
         pieces = Math.floor(14 * power);
@@ -687,9 +687,11 @@ export function createShatter(theme = 'jade') {
             if (points.length >= 2)
                 event.angle = Math.atan2(points[1].y - points[0].y, points[1].x - points[0].x);
         }
-        if (event.motif && theme === 'lantern') event.life = lanternLife[kind] ?? event.life;
+        if (event.motif && theme === 'lantern')
+            event.life = lanternBursts[kind]?.life ?? event.life;
         events.push(event);
         if (events.length > 32) events.splice(0, events.length - 32);
+        return event;
     }
 
     function draw(ctx, dt, produce, scale = 1) {
@@ -726,7 +728,7 @@ export function createShatter(theme = 'jade') {
             if (event.impact) flare(ctx, event);
             if (event.motif) {
                 if (theme === 'lantern') drawLanternBurst(ctx, event, produce, scale !== 1);
-                else drawMotif(ctx, event, theme);
+                else drawMotif(ctx, event, theme, produce);
             }
             special(ctx, event);
             ctx.restore();

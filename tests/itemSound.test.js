@@ -27,9 +27,46 @@ function listen(theme) {
             assert.equal(created, voices, '播放时应复用声道');
             return events.slice();
         },
+        advance(dt) {
+            events.length = 0;
+            audio.advance(dt);
+            assert.equal(created, voices);
+            return events.slice();
+        },
         stop: audio.stop
     };
 }
+
+test('果园、工坊与玉境的消除动作分别有独立续声，暂停、换物件或退出不补响', () => {
+    const signatures = new Set();
+    for (const theme of ['orchard', 'workshop', 'jade']) {
+        const { play, advance, stop } = listen(theme);
+        for (const kind of themes[theme].items.keys()) {
+            play('hit', 1, kind);
+            assert.deepEqual(advance(0), []);
+            const timeline = [];
+            for (let frame = 1; frame <= 14; frame++) {
+                for (const { path } of advance(0.04)) timeline.push([frame, path]);
+            }
+            assert.ok(timeline.length > 0, themes[theme].items[kind]);
+            signatures.add(JSON.stringify(timeline));
+            assert.deepEqual(advance(1), []);
+
+            play('slam', 2, kind);
+            assert.deepEqual(
+                advance(0.56).map(({ path }) => path),
+                timeline.map(([, path]) => path)
+            );
+            play('hit', 1, kind);
+            play('select', 0, (kind + 1) % 12);
+            assert.deepEqual(advance(1), []);
+            play('hit', 1, kind);
+            stop();
+            assert.deepEqual(advance(1), []);
+        }
+    }
+    assert.equal(signatures.size, 36);
+});
 
 // 抛开音量、调速和播放次序，仍需能从音源组合辨认同主题的各个物件。
 for (const [theme, { name, items }] of Object.entries(themes)) {

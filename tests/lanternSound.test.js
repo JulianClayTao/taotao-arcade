@@ -19,7 +19,61 @@ function listen() {
     return { audio, events };
 }
 
-test('金羊灯的金饰声和锦鲤灯的气泡声只用于点选，消除与盲选保留原提示', () => {
+test('灯市连消按动画时间依次触发八种年货各自的声响，停帧不重复', () => {
+    const { audio, events } = listen();
+    for (const [kind, expected] of [
+        [0, ['tapBlossom', 'tapBlossom']],
+        [2, ['tapKoi', 'fruitPop']],
+        [3, ['tapMoon', 'tapBlossom', 'tapMoon']],
+        [4, ['springCrack', 'springCrack']],
+        [5, ['tapBamboo', 'tapBamboo', 'tapBlossom']],
+        [7, ['lanternLand', 'springGold', 'tapMoon']],
+        [9, ['brush', 'tapBlossom']],
+        [10, ['lanternSky']]
+    ]) {
+        for (const name of ['hit', 'slam']) {
+            audio.play(name, 2, kind);
+            events.length = 0;
+            for (let i = 0; i < 12; i++) {
+                audio.advance(0.04);
+                const count = events.length;
+                audio.advance(0);
+                assert.equal(events.length, count);
+            }
+            assert.deepEqual(
+                events.map((e) => e.path),
+                expected.map((s) => 'assets/' + s + '.wav')
+            );
+            for (const e of events) assert.ok(e.volume > 0 && e.volume <= 0.55);
+        }
+    }
+});
+
+test('烟花升空后才炸响，停止、切换主题、改试其他年货都会撤销未响的尾声', () => {
+    const { audio, events } = listen();
+    audio.play('hit', 1, 10);
+    assert.equal(events[0].path, 'assets/lanternRocket.wav');
+    events.length = 0;
+    audio.advance(0.28);
+    assert.equal(events.length, 0);
+    audio.advance(0.02);
+    assert.equal(events[0].path, 'assets/lanternSky.wav');
+    for (const cancel of [
+        () => audio.stop(),
+        () => audio.play('select', 0, 8),
+        () => audio.play('hit', 1, 6),
+        () => audio.setTheme('orchard')
+    ]) {
+        audio.play('hit', 1, 10);
+        audio.advance(0.12);
+        cancel();
+        events.length = 0;
+        audio.advance(0.5);
+        assert.deepEqual(events, []);
+    }
+});
+
+test('金羊灯的金饰声和锦鲤灯的气泡声独立于消除声，盲选保留原提示', () => {
     const { audio, events } = listen();
     for (const [kind, tap, impact] of [
         [2, 'springKoi', 'springFlute'],

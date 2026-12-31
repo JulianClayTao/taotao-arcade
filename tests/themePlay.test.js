@@ -16,11 +16,17 @@ test('四个主题均可从大厅入场，沿高亮提示三连爆，返回大�
         tap(78, 638);
         assert.ok(frame.labels.includes(noun + '图鉴'));
         assert.ok(frame.labels.includes('0 / 12'), name + ' 新图鉴应为空');
+        assert.equal(game.hit(278, 546), false);
+        const saved = structuredClone(frame.saved);
         // 试听允许未解锁的物件，但不误点下层大厅或写入收集记录。
         for (const [kind, item] of items.entries()) {
             tap(81 + (kind % 4) * 76, 256 + Math.floor(kind / 4) * 104);
             assert.ok(frame.labels.some((label) => label.includes('试听 · ' + item)));
+            assert.ok(frame.labels.includes('试放消除'));
+            tap(278, 546);
+            advance(440);
             assert.ok(frame.labels.includes('0 / 12'));
+            assert.deepEqual(frame.saved, saved);
         }
         tap(15, 220);
 

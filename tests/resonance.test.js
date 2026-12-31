@@ -84,6 +84,19 @@ test('三种桌面在暂停时保持同一帧，包裹不使用物件配色，�
     }
 });
 
+test('烟花筒由盘面主火箭发声，夜空只联动亮灯，其他组合技仍可发射', () => {
+    const events = [];
+    const sky = createLanternSky((name) => events.push(name));
+    const energy = { progress: 0, festival: 0, angle: 0 };
+    sky.emit(170, 350, 10, 1);
+    frame(sky, 0.1, energy);
+    frame(sky, 0.4, energy);
+    assert.deepEqual(events, []);
+    sky.emit(170, 350, 10, 4, 3);
+    frame(sky, 0.1, energy);
+    assert.ok(events.includes('rocket'));
+});
+
 test('灯盘随清盘进度点亮，烟花延后炸响，停帧与重新开局不重复触发', () => {
     const events = [];
     const sky = createLanternSky((name, tier) => events.push([name, tier]));

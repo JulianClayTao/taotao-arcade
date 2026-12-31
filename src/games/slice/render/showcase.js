@@ -27,7 +27,7 @@ function curtain(ctx, layout, art, produce, show, dt, play, vibrate) {
         resonance.draw(ctx, layout, dt, energy, 'victory', art.table);
     } else {
         ctx.drawImage(art.table, 0, 0, 390, layout.height);
-        resonance.draw(ctx, layout, dt);
+        resonance.draw(ctx, layout, dt, art.produce);
     }
     if (!frame) return;
     const scene = skillScenes[theme];

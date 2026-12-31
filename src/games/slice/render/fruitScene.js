@@ -53,7 +53,7 @@ function background(ctx, art, layout, t, dt) {
         );
     }
     ctx.restore();
-    art.resonance.draw(ctx, layout, dt);
+    art.resonance.draw(ctx, layout, dt, art.produce);
 }
 
 function entryItems(board, layout, v, time, launch, touch, theme) {

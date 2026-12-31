@@ -248,7 +248,7 @@ export function createResonance(theme) {
         });
     }
 
-    function draw(ctx, layout, dt) {
+    function draw(ctx, layout, dt, produce) {
         if (!pulses.length) return;
         ctx.save();
         ctx.lineCap = 'round';
@@ -289,8 +289,9 @@ export function createResonance(theme) {
                 ctx.scale(scale, scale);
                 drawMotif(
                     ctx,
-                    { kind: p.kind, glaze: p.glaze, age: local * 0.73, power: 1 },
-                    theme
+                    { kind: p.kind, glaze: p.glaze, age: local, life: 0.5, power: 1 },
+                    theme,
+                    produce
                 );
                 ctx.restore();
             }

@@ -92,50 +92,322 @@ const orchardCues = {
     counter: { volume: 0.42, rates: [0.96] }
 };
 
-// 按图鉴顺序配置点选拟音和碰撞副声。后两项是副声的速率和音量。
+// 按图鉴顺序列出点选声、撞击声及其速率、音量。
+// 后续各声跟随动画时间，依次为触发秒数、音源、速率、音量。
 const jadeItems = [
-    ['tapKoi', 'jadeTide', 1.57, 0.36], // 锦鲤
-    ['tapBamboo', 'clack', 0.84, 0.49], // 竹子
-    ['tapWave', 'jadeGale', 0.91, 0.37], // 海浪
-    ['tapGinkgo', 'brush', 0.98, 0.45], // 银杏
-    ['tapBlossom', 'jadeBlossom', 1.41, 0.34], // 梅花
-    ['tapMoon', 'jadeFrost', 1.44, 0.27], // 弯月
-    ['tapButterfly', 'flip', 1.38, 0.42], // 蝴蝶
-    ['tapLantern', 'sweep', 0.76, 0.35], // 灯笼
-    ['tapSwallow', 'counter', 1.41, 0.41], // 飞燕
-    ['tapLongevity', 'reveal', 0.81, 0.46], // 寿桃
-    ['tapCrab', 'combo', 0.73, 0.47], // 螃蟹
-    ['tapBeads', 'lucky', 1.17, 0.43] // 紫葡萄
+    // 锦鲤
+    [
+        'tapKoi',
+        'jadeTide',
+        1.57,
+        0.36,
+        [0.095, 'tapKoi', 1.16, 0.46],
+        [0.237, 'reveal', 1.39, 0.22]
+    ],
+    // 竹子
+    [
+        'tapBamboo',
+        'clack',
+        0.84,
+        0.49,
+        [0.081, 'tapBamboo', 1.07, 0.46],
+        [0.181, 'clack', 1.32, 0.29],
+        [0.245, 'brush', 1.26, 0.17]
+    ],
+    // 海浪
+    [
+        'tapWave',
+        'jadeGale',
+        0.91,
+        0.37,
+        [0.092, 'tapWave', 0.96, 0.42],
+        [0.196, 'tapKoi', 0.88, 0.36]
+    ],
+    // 银杏
+    [
+        'tapGinkgo',
+        'brush',
+        0.98,
+        0.45,
+        [0.086, 'tapGinkgo', 1.14, 0.46],
+        [0.186, 'brush', 1.56, 0.21]
+    ],
+    // 梅花
+    [
+        'tapBlossom',
+        'jadeBlossom',
+        1.41,
+        0.34,
+        [0.074, 'tapBlossom', 1.08, 0.47],
+        [0.191, 'tapBlossom', 1.28, 0.39],
+        [0.268, 'reveal', 1.63, 0.19]
+    ],
+    // 弯月
+    [
+        'tapMoon',
+        'jadeFrost',
+        1.44,
+        0.27,
+        [0.128, 'tapMoon', 0.98, 0.51],
+        [0.252, 'tapBeads', 1.46, 0.23]
+    ],
+    // 蝴蝶
+    [
+        'tapButterfly',
+        'flip',
+        1.38,
+        0.42,
+        [0.072, 'tapButterfly', 1.18, 0.43],
+        [0.199, 'tapButterfly', 1.42, 0.32]
+    ],
+    // 灯笼
+    [
+        'tapLantern',
+        'sweep',
+        0.76,
+        0.35,
+        [0.085, 'tapLantern', 1.03, 0.47],
+        [0.227, 'lucky', 1.32, 0.24]
+    ],
+    // 飞燕
+    [
+        'tapSwallow',
+        'counter',
+        1.41,
+        0.41,
+        [0.091, 'tapSwallow', 1.04, 0.52],
+        [0.243, 'brush', 1.57, 0.18]
+    ],
+    // 寿桃
+    [
+        'tapLongevity',
+        'reveal',
+        0.81,
+        0.46,
+        [0.113, 'tapLongevity', 1.08, 0.43],
+        [0.25, 'tapBlossom', 1.36, 0.35]
+    ],
+    // 螃蟹
+    ['tapCrab', 'combo', 0.73, 0.47, [0.08, 'tapCrab', 1.19, 0.42], [0.311, 'clack', 1.14, 0.39]],
+    // 紫葡萄
+    [
+        'tapBeads',
+        'lucky',
+        1.17,
+        0.43,
+        [0.069, 'tapBeads', 0.98, 0.51],
+        [0.222, 'tapBeads', 1.27, 0.39]
+    ]
 ];
 
 const orchardItems = [
-    ['tapApple', 'fruitBite', 1.04, 0.63], // 苹果脆裂
-    ['tapMelon', 'fruitThud', 0.9, 0.54], // 西瓜的空腔
-    ['tapGrape', 'fruitPop', 1.1, 0.53], // 葡萄
-    ['tapOrange', 'fruitPeel', 1.3, 0.56], // 橙子剥皮
-    ['tapStrawberry', 'fruitSqueeze', 1.19, 0.49], // 草莓
-    ['tapBanana', 'undo', 0.64, 0.38], // 香蕉
-    ['tapCherry', 'fruitTwin', 1.2, 0.51], // 樱桃双弹
-    ['tapPineapple', 'shuffle', 0.92, 0.32], // 菠萝硬壳
-    ['tapPeach', 'fruitDrops', 1.24, 0.43], // 蜜桃
-    ['tapBlueberry', 'fruitBerry', 1.37, 0.43], // 蓝莓
-    ['tapKiwi', 'counter', 1.31, 0.36], // 猕猴桃
-    ['tapPear', 'sweep', 0.98, 0.31] // 梨
+    // 苹果脆裂
+    [
+        'tapApple',
+        'fruitBite',
+        1.04,
+        0.63,
+        [0.078, 'tapApple', 1.22, 0.38],
+        [0.21, 'fruitBite', 1.31, 0.23]
+    ],
+    // 西瓜的空腔
+    [
+        'tapMelon',
+        'fruitThud',
+        0.9,
+        0.54,
+        [0.067, 'tapMelon', 1.15, 0.39],
+        [0.165, 'fruitSqueeze', 0.93, 0.36]
+    ],
+    // 葡萄
+    [
+        'tapGrape',
+        'fruitPop',
+        1.1,
+        0.53,
+        [0.093, 'fruitPop', 1.29, 0.37],
+        [0.189, 'tapGrape', 1.26, 0.37],
+        [0.282, 'fruitPop', 1.63, 0.28]
+    ],
+    // 橙子剥皮
+    [
+        'tapOrange',
+        'fruitPeel',
+        1.3,
+        0.56,
+        [0.073, 'tapOrange', 1.14, 0.37],
+        [0.221, 'fruitDrops', 1.53, 0.27]
+    ],
+    // 草莓
+    [
+        'tapStrawberry',
+        'fruitSqueeze',
+        1.19,
+        0.49,
+        [0.086, 'tapStrawberry', 1.24, 0.36],
+        [0.206, 'fruitBerry', 1.32, 0.26]
+    ],
+    // 香蕉
+    [
+        'tapBanana',
+        'undo',
+        0.64,
+        0.38,
+        [0.069, 'tapBanana', 0.96, 0.44],
+        [0.191, 'fruitPeel', 1.54, 0.36]
+    ],
+    // 樱桃双弹
+    ['tapCherry', 'fruitTwin', 1.2, 0.51, [0.152, 'tapCherry', 1.22, 0.4]],
+    // 菠萝硬壳
+    [
+        'tapPineapple',
+        'shuffle',
+        0.92,
+        0.32,
+        [0.085, 'tapPineapple', 1.16, 0.47],
+        [0.219, 'fruitBite', 0.92, 0.42]
+    ],
+    // 蜜桃
+    [
+        'tapPeach',
+        'fruitDrops',
+        1.24,
+        0.43,
+        [0.092, 'tapPeach', 1.11, 0.39],
+        [0.255, 'fruitThud', 1.46, 0.23]
+    ],
+    // 蓝莓
+    [
+        'tapBlueberry',
+        'fruitBerry',
+        1.37,
+        0.43,
+        [0.083, 'tapBlueberry', 0.99, 0.42],
+        [0.221, 'fruitBerry', 1.04, 0.38],
+        [0.341, 'fruitBerry', 1.51, 0.26]
+    ],
+    // 猕猴桃
+    [
+        'tapKiwi',
+        'counter',
+        1.31,
+        0.36,
+        [0.077, 'tapKiwi', 1.14, 0.39],
+        [0.207, 'fruitSqueeze', 1.47, 0.27]
+    ],
+    // 梨
+    [
+        'tapPear',
+        'sweep',
+        0.98,
+        0.31,
+        [0.069, 'tapPear', 1.18, 0.37],
+        [0.222, 'fruitDrops', 1.11, 0.49]
+    ]
 ];
 
 const workshopItems = [
-    ['tapGear', 'toolRatchet', 1.22, 0.56], // 齿轮连续咬合
-    ['tapWrench', 'toolIron', 0.91, 0.58], // 扳手
-    ['tapMagnet', 'toolMagnet', 0.99, 0.52], // 磁铁吸合
-    ['tapBolt', 'toolLock', 1.07, 0.52], // 螺栓
-    ['tapBulb', 'toolSignal', 1.17, 0.25], // 灯泡
-    ['tapGauge', 'toolDial', 1.18, 0.48], // 仪表
-    ['tapRobot', 'toolRobot', 1.03, 0.42], // 机器人
-    ['tapBattery', 'toolValve', 1.37, 0.29], // 电池
-    ['tapKeys', 'toolKeys', 1.14, 0.54], // 钥匙
-    ['tapSpring', 'undo', 0.74, 0.48], // 弹簧
-    ['tapHammer', 'toolHammer', 0.8, 0.42], // 锤子
-    ['tapFan', 'toolMotor', 1.28, 0.29] // 叶轮
+    // 齿轮连续咬合
+    [
+        'tapGear',
+        'toolRatchet',
+        1.22,
+        0.56,
+        [0.084, 'tapGear', 1.03, 0.39],
+        [0.205, 'toolRatchet', 1.41, 0.38]
+    ],
+    // 扳手
+    [
+        'tapWrench',
+        'toolIron',
+        0.91,
+        0.58,
+        [0.139, 'toolIron', 1.14, 0.37],
+        [0.321, 'tapWrench', 1.22, 0.46]
+    ],
+    // 磁铁吸合
+    [
+        'tapMagnet',
+        'toolMagnet',
+        0.99,
+        0.52,
+        [0.102, 'tapMagnet', 0.89, 0.38],
+        [0.294, 'toolLock', 1.25, 0.51]
+    ],
+    // 螺栓
+    [
+        'tapBolt',
+        'toolLock',
+        1.07,
+        0.52,
+        [0.058, 'toolRatchet', 1.48, 0.43],
+        [0.176, 'tapBolt', 1.18, 0.46]
+    ],
+    // 灯泡
+    [
+        'tapBulb',
+        'toolSignal',
+        1.17,
+        0.25,
+        [0.091, 'tapBulb', 1.09, 0.55],
+        [0.204, 'toolSignal', 1.49, 0.14]
+    ],
+    // 仪表
+    [
+        'tapGauge',
+        'toolDial',
+        1.18,
+        0.48,
+        [0.094, 'tapGauge', 1.22, 0.45],
+        [0.191, 'toolIron', 1.47, 0.34]
+    ],
+    // 机器人
+    ['tapRobot', 'toolRobot', 1.03, 0.42, [0.136, 'tapRobot', 1.25, 0.29]],
+    // 电池
+    [
+        'tapBattery',
+        'toolValve',
+        1.37,
+        0.29,
+        [0.076, 'tapBattery', 1.24, 0.34],
+        [0.202, 'toolMagnet', 1.43, 0.49]
+    ],
+    // 钥匙
+    [
+        'tapKeys',
+        'toolKeys',
+        1.14,
+        0.54,
+        [0.142, 'toolLock', 1.08, 0.5],
+        [0.249, 'tapKeys', 1.27, 0.42]
+    ],
+    // 弹簧
+    [
+        'tapSpring',
+        'undo',
+        0.74,
+        0.48,
+        [0.108, 'tapSpring', 1.09, 0.62],
+        [0.247, 'toolValve', 1.68, 0.23]
+    ],
+    // 锤子
+    [
+        'tapHammer',
+        'toolHammer',
+        0.8,
+        0.42,
+        [0.122, 'tapHammer', 0.98, 0.59],
+        [0.164, 'toolHammer', 1.13, 0.46]
+    ],
+    // 叶轮
+    [
+        'tapFan',
+        'toolMotor',
+        1.28,
+        0.29,
+        [0.113, 'tapFan', 1.14, 0.57],
+        [0.206, 'toolValve', 1.35, 0.31]
+    ]
 ];
 
 // 点选和入槽分别占用播放器，避免点选余音被碰撞、技能或下一次点选抢断。
@@ -143,12 +415,24 @@ function itemProfile(base, items) {
     const cues = { ...base };
     const taps = [];
     const impacts = [];
-    for (const [source, ...impact] of items) {
+    const replies = [];
+    for (const [source, sound, rate, volume, ...events] of items) {
         cues[source] = { voices: 3 };
         taps.push([source, 1, 0.6]);
-        impacts.push(impact);
+        impacts.push([sound, rate, volume]);
+        // 回声与落槽、点选分离。同一段里连续响两次的音源才额外留一条声道。
+        const used = new Set();
+        replies.push(
+            events.map(([at, clip, speed, gain]) => {
+                const channel = 'reply' + clip;
+                if (!cues[channel]) cues[channel] = { source: clip };
+                if (used.has(clip)) cues[channel].voices = 2;
+                used.add(clip);
+                return [at, channel, speed, gain];
+            })
+        );
     }
-    return { cues, taps, impacts };
+    return { cues, taps, impacts, replies };
 }
 
 export const itemSounds = {
