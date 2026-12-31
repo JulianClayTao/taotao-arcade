@@ -10,7 +10,7 @@ export function newMission() {
 
 export function progress(theme, mission) {
     if (theme === 'orchard') return mission.kinds.size;
-    if (theme === 'workshop') return mission.picked.size;
+    if (theme === 'workshop' || theme === 'meadow') return mission.picked.size;
     return mission.chain;
 }
 
@@ -28,13 +28,20 @@ export function advance(theme, mission, result) {
     if (theme === 'workshop' && tile.hidden === 2 && mission.marked.has(tile.id)) {
         next.picked = new Set(mission.picked).add(tile.id);
     }
+    // 连爆和技能真正打开的袋子都计入，同一玩偶重新被盖住后不重复计数。
+    if (theme === 'meadow' && cleared) {
+        next.picked = new Set(mission.picked);
+        for (const step of steps) {
+            for (const id of step.flipped) next.picked.add(id);
+        }
+    }
 
     // 只有仍然反扣、且没有被洗牌改图案的记忆牌有效。
-    if (cleared) {
+    if (theme === 'workshop' && cleared) {
         const marked = new Set(mission.marked);
         for (const step of steps) {
             for (const id of step.flipped) marked.delete(id);
-            if (theme === 'workshop' && step.glimpse != null) marked.add(step.glimpse);
+            if (step.glimpse != null) marked.add(step.glimpse);
         }
         next.marked = marked;
     }

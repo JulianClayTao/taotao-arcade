@@ -1,4 +1,4 @@
-// 一个主题的多张图共用一笔请求。加载超时后允许重试，迟到的回调不能改变新请求。
+// 同一分包的资源共用一笔请求。加载超时后允许重试，迟到的回调不能改变新请求。
 export function createPackages(groups, imagePaths = {}) {
     const owners = new Map();
     const ready = new Set();
@@ -55,14 +55,17 @@ export function createPackages(groups, imagePaths = {}) {
         }
     }
 
+    async function prepareAsset(path) {
+        const name = owners.get(path);
+        if (!disposed && name && !ready.has(name)) await load(name);
+        if (disposed) throw new Error('游戏已退出');
+        return resolvePath(path);
+    }
+
     return {
         resolvePath,
-        async prepareImage(path) {
-            const name = owners.get(path);
-            if (!disposed && name && !ready.has(name)) await load(name);
-            if (disposed) throw new Error('游戏已退出');
-            return resolvePath(path);
-        },
+        prepareAsset,
+        prepareImage: prepareAsset,
         dispose() {
             disposed = true;
             for (const request of pending.values()) request.cancel();

@@ -1,4 +1,5 @@
 import { glassView, drawGlassBase, drawGlassFront } from './glass.js';
+import { drawBackdrop } from './layout.js';
 import { finaleAt, drawVictory, posterCanvas } from './victory.js';
 import { smooth, startCast, advanceCast } from './jadeCast.js';
 import { createResonance } from './resonance.js';
@@ -27,7 +28,7 @@ function curtain(ctx, layout, art, produce, show, dt, play, vibrate) {
         energy.festival = smooth((show.intro - 0.17) * 3);
         resonance.draw(ctx, layout, dt, energy, 'victory', art.table);
     } else {
-        ctx.drawImage(art.table, 0, 0, 390, layout.height);
+        drawBackdrop(ctx, layout, art.table);
         resonance.draw(ctx, layout, dt, art.produce);
     }
     if (!frame) return;
@@ -150,7 +151,6 @@ export function createShowcase(state, storage, createCanvas, play, vibrate, stop
                 curtain(ctx, layout, art, produce, show, dt, play, vibrate);
                 if (show.intro < 0.78) return true;
             }
-            const h = layout.height;
             if (show) {
                 show.age += dt;
                 const { age, skill } = show;
@@ -160,10 +160,10 @@ export function createShowcase(state, storage, createCanvas, play, vibrate, stop
                     vibrate?.(16 + rank * 8);
                 }
                 if (age - dt < 1.3 && age >= 1.3) play('finish', rank, skill?.kinds[2]);
-                drawVictory(ctx, art, h, show);
+                drawVictory(ctx, art, layout, show);
                 return true;
             }
-            ctx.drawImage(state.home ? art.hall : art.table, 0, 0, 390, h);
+            drawBackdrop(ctx, layout, state.home ? art.hall : art.table);
             drawSkillBook(ctx, state, layout, art, held);
             return false;
         }

@@ -20,7 +20,7 @@ function imagesWithFailure(t, missing) {
     };
 }
 
-test('冷启动可查适龄说明，交互不穿透，返回大厅后仍可查看', async (t) => {
+test('启动页和大厅设置共用适龄说明，返回各自的入口且不穿透', async (t) => {
     const saved = { concealed: { level: 0, unlocked: 0 } };
     const { game, frame, tap, advance } = await openSlice(t, null, { saved, openLobby: false });
     assert.ok(frame.labels.includes('健康游戏忠告'));
@@ -39,9 +39,21 @@ test('冷启动可查适龄说明，交互不穿透，返回大厅后仍可查�
     assert.ok(frame.labels.includes('进入游戏'));
     tap(195, 645);
     assert.ok(frame.labels.includes('开始挑战'));
-    tap(296, 34);
+    assert.equal(game.hit(296, 34), false);
+    tap(358, 34);
+    assert.ok(frame.labels.includes('游戏设置'));
+    assert.ok(frame.labels.includes('适龄说明'));
+    tap(195, 478);
     assert.ok(frame.labels.includes('适合 16 周岁及以上用户'));
+    assert.equal(game.hit(195, 530), false);
+    tap(195, 645);
+    assert.ok(frame.labels.includes('游戏设置'));
+    tap(195, 478);
     game.input({ type: 'key', key: 'Escape' });
+    advance(50);
+    assert.ok(frame.labels.includes('游戏设置'));
+    tap(332, 209);
+    assert.ok(!frame.labels.includes('游戏设置'));
     game.suspend();
     advance(100);
     assert.ok(frame.labels.includes('开始挑战'));
@@ -53,15 +65,15 @@ test('其它主题载入失败仍可玩果园，切换失败保留当前主题�
     const source = imagesWithFailure(t, 'assets/town.webp');
     const { frame, game, tap, advance } = await openSlice(t, null, source);
     assert.equal(game.backdrop.path, 'assets/kitchen.webp');
-    tap(299, 469);
+    tap(195, 456);
     assert.equal(game.backdrop.path, 'assets/atelier.webp');
-    tap(299, 469);
+    tap(269, 456);
     await new Promise(setImmediate);
     advance(50);
     assert.equal(game.backdrop.path, 'assets/atelier.webp');
     assert.ok(frame.labels.includes('切换失败，点主题名重试'));
     source.recover();
-    tap(299, 469);
+    tap(269, 456);
     await new Promise(setImmediate);
     advance(50);
     assert.equal(game.backdrop.path, 'assets/town.webp');

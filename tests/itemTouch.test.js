@@ -43,18 +43,19 @@ for (const [theme, { name }] of Object.entries(themes)) {
         assert.deepEqual(pulses, []);
 
         tap(x, y);
-        advance(330);
+        advance(530);
         const slot = item(first);
         tap(item(second).x, item(second).y);
         const land = theme === 'jade' ? 'land.wav' : theme + 'Land.wav';
         const landCount = () => events.filter((event) => event.path === 'assets/' + land).length;
-        advance(179);
+        advance(310);
         assert.equal(landCount(), 1);
-        advance(33);
+        assert.ok(item(second).y < slot.y);
+        for (let elapsed = 310; elapsed < 400 && landCount() === 1; elapsed += 10) advance(10);
         assert.equal(landCount(), 2);
         assert.ok(item(first).size > slot.size);
         assert.ok(item(first).y < slot.y);
-        advance(110);
+        advance(130);
         assert.equal(landCount(), 2);
         assert.equal(item(first).y, slot.y);
         assert.equal(item(second).y, slot.y);

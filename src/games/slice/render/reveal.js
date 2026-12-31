@@ -18,7 +18,7 @@ export function deal(poses, age) {
     for (const p of poses.values()) {
         const { id, z } = p.tile;
         const seed = Math.cos(id * 41.27);
-        const delay = z * 0.072 + 0.073 * (1 + seed);
+        const delay = Math.min(z, 2) * 0.072 + Math.max(0, z - 2) * 0.032 + 0.073 * (1 + seed);
         const elapsed = age - delay;
         const u = clamp(elapsed / 0.338);
         const down = 1 - u * u;
@@ -57,7 +57,10 @@ export function peek(reveal, poses, layout, dt, play, fx, vibrate) {
     reveal.focus = focus;
     if (old < showFace && age >= showFace) {
         reveal.shown = true;
-        play(match ? 'lucky' : 'reveal');
+        // 只有主动盲选才携带 held，恢复存档时沿用通用揭晓音。
+        if (layout.theme === 'meadow' && reveal.held != null) {
+            play('select', reveal.held, tile.kind);
+        } else play(match ? 'lucky' : 'reveal');
         fx.emit(match ? 'power' : 'select', p.x, p.y, tile.kind);
         vibrate?.(match ? 24 : 9);
     }

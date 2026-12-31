@@ -1,10 +1,13 @@
 import { themes } from '../config/themes.js';
 import { castSounds } from '../config/castSound.js';
-import { itemSounds } from '../config/itemSound.js';
+import { itemSounds, slideSounds } from '../config/itemSound.js';
 
-// 每多收一件同类，拟音升一个半音，灯市沿用两个半音的间隔。
+// 默认每件升一个半音。森林的第三只再升两个半音，听到叫声就能分辨是否凑齐。
 const tapSteps = [1, 2 ** (1 / 12), 2 ** (2 / 12)];
-const lanternSteps = [1, 2 ** (2 / 12), 2 ** (4 / 12)];
+const themeSteps = {
+    lantern: [1, 2 ** (2 / 12), 2 ** (4 / 12)],
+    meadow: [1, 2 ** (1 / 12), 2 ** (3 / 12)]
+};
 // 音高的变化小于四分之一个半音，凑对的升调始终能听出来。
 const touches = [
     { rate: 1, gain: 1, body: 1 },
@@ -12,6 +15,12 @@ const touches = [
     { rate: 1.009, gain: 1.02, body: 0.89 }
 ];
 const themed = new Set(['select', 'land', 'hit', 'slam']);
+const finaleClips = ['comet', 'willow'];
+const showCues = {
+    toolMotor: itemSounds.workshop.cues.toolMotor,
+    jadeThunder: itemSounds.jade.cues.jadeThunder,
+    jadeFrost: itemSounds.jade.cues.jadeFrost
+};
 
 export function createJadeAudio(createSound, theme = 'jade') {
     const channels = new Map();
@@ -32,30 +41,37 @@ export function createJadeAudio(createSound, theme = 'jade') {
         lastRocket = lastFireworks = lastLanternCue = -Infinity;
     }
 
+    function prepareChannel(name, cue) {
+        let source = cue.source || name;
+        if (theme !== 'jade' && themed.has(source)) {
+            source = theme + source[0].toUpperCase() + source.slice(1);
+        }
+        const old = channels.get(name);
+        const voices = cue.voices ?? 1;
+        if (old?.source === source && old.clips.length === voices) return;
+        for (const clip of old?.clips ?? []) clip?.dispose?.();
+        // 轮换声部让连续落槽的前一声自然收尾。
+        const file = `assets/${source}.${cue.format ?? 'wav'}`;
+        const clips = Array.from({ length: voices }, () => createSound?.(file));
+        channels.set(name, { source, clips, index: 0 });
+    }
+
     function setTheme(next) {
         theme = next;
-        profile = itemSounds[next].cues;
+        profile = {
+            ...itemSounds[next].cues,
+            bodyKnock: { volume: 0.44 },
+            breakFree: { volume: 0.44 },
+            lastPulse: { volume: 0.33 },
+            pileRush: { volume: 0.32 }
+        };
         resetTiming();
         for (const [name, channel] of channels) {
             if (profile[name]) continue;
             for (const clip of channel.clips) clip?.dispose?.();
             channels.delete(name);
         }
-        for (const [name, cue] of Object.entries(profile)) {
-            let source = cue.source || name;
-            if (next !== 'jade' && themed.has(source)) {
-                source = next + source[0].toUpperCase() + source.slice(1);
-            }
-            const old = channels.get(name);
-            const voices = cue.voices ?? 1;
-            if (old?.source === source && old.clips.length === voices) continue;
-            for (const clip of old?.clips ?? []) clip?.dispose?.();
-            // 轮换声部让连续落槽的前一声自然收尾。
-            const clips = Array.from({ length: voices }, () =>
-                createSound?.(`assets/${source}.wav`)
-            );
-            channels.set(name, { source, clips, index: 0 });
-        }
+        for (const [name, cue] of Object.entries(profile)) prepareChannel(name, cue);
     }
 
     function strike(name, rate = 1, volume) {
@@ -79,11 +95,14 @@ export function createJadeAudio(createSound, theme = 'jade') {
     function selectItem(tap, held, material, pitch, contactGain) {
         const now = Date.now();
         const gap = now - lastTap;
-        const density = Math.max(0, Math.min(1, (260 - gap) / 180));
-        if (density > 0) previousLead?.soften?.(1 - 0.54 * density);
+        // 叫声比短促的敲击更长，连点时提前给新一声留出空间，保留上一声的尾音。
+        const animal = theme === 'meadow';
+        const overlap = animal ? 400 : 260;
+        const density = Math.max(0, Math.min(1, (overlap - gap) / (overlap - 80)));
+        if (density > 0) previousLead?.soften?.(1 - (animal ? 0.76 : 0.54) * density);
         lastTap = now;
 
-        const steps = theme === 'lantern' ? lanternSteps : tapSteps;
+        const steps = themeSteps[theme] ?? tapSteps;
         const variation = touches[channels.get(tap[0]).index % touches.length];
         const speed = (steps[held] ?? 1) * variation.rate;
         const strength = 0.95 + Math.min(2, Math.max(0, held)) * 0.068;
@@ -203,11 +222,36 @@ export function createJadeAudio(createSound, theme = 'jade') {
     }
 
     function play(name, value = 0, kind) {
-        if (name === 'select' || name === 'pop') sequence = null;
+        // 松手后有一段安静的转场，趁此时解码长尾音，不占普通对局的预加载时间。
+        if (name === 'prepareFinale') {
+            for (const clip of finaleClips) {
+                profile[clip] = { format: 'mp3', volume: 1, voices: clip === 'willow' ? 2 : 1 };
+                prepareChannel(clip, profile[clip]);
+            }
+            return;
+        }
+        if (name === 'select' || name === 'pop' || name === 'launch') sequence = null;
+        if (name === 'lastPulse') return strike(name, 1, value < 4 ? 0.33 : 0.19);
+        // 撞击随连消逐次加重，低频先收住，再让主题材质和后续的奖励音出头。
+        if (name === 'bodyKnock') {
+            const tier = Math.min(2, Math.max(0, value - 1));
+            return strike(name, 1.06 - tier * 0.105, profile.bodyKnock.volume + 0.065 * tier);
+        }
+        if (name === 'pileRush') return strike(name, 1.02 - value * 0.1);
+        if (name === 'themeSlide') {
+            const { lead, events } = slideSounds[theme];
+            sequence = { events, index: 0, age: 0 };
+            return accent(lead, 1, value < 0 ? 0.95 : 1);
+        }
         // 技能事件的两个参数是演出编号和稀有度，和普通碰撞的力度、物件编号分开处理。
         if (name === 'castBeat') {
             const [, clip, speed, gain] = value;
             if (typeof clip === 'number') return accent(itemSounds[theme].taps[clip], gain, speed);
+            // 跨主题演出按需借用声道。普通对局不预载，换主题时仍由 setTheme 统一释放。
+            if (!profile[clip] && showCues[clip]) {
+                profile[clip] = showCues[clip];
+                prepareChannel(clip, profile[clip]);
+            }
             return strike(clip, speed, gain);
         }
         const skill = castSounds[theme][value];
@@ -242,7 +286,7 @@ export function createJadeAudio(createSound, theme = 'jade') {
             case 'sweep':
             case 'counter': {
                 // 吸入声比碰撞略早到峰值，给三消的第一下留出空间。
-                const speed = name === 'sweep' ? 1.16 : 1.13;
+                const speed = name === 'sweep' ? 0.96 : 1.02;
                 return strike(name, speed, lantern ? 0.135 : 0.19);
             }
             case 'light':
@@ -313,7 +357,12 @@ export function createJadeAudio(createSound, theme = 'jade') {
             case 'slam': {
                 lastImpact = Date.now();
                 const heavy = name === 'slam';
-                const events = lantern ? cue?.replies : sounds.replies[kind];
+                let events = lantern ? cue?.replies : sounds.replies[kind];
+                // 只在自动连消时补叫声。等爆破起音过去再响，暂停或点下一只会取消。
+                if (theme === 'meadow' && heavy && events) {
+                    const [voice] = sounds.taps[kind];
+                    events = [...events, [0.18, voice, 1 + 0.055 * chain, 0.32]];
+                }
                 sequence = events ? { events, age: 0, index: 0 } : null;
                 if (lantern) {
                     // 独立消除声在前，压低共用鼓点和材质声。连爆仍逐次升调。

@@ -1,6 +1,13 @@
 import { exposed, capacity } from './board.js';
 import { readSkill } from './records.js';
-import { levels, kindCount } from '../config/levels.js';
+import {
+    levels,
+    maxStack,
+    kindCount,
+    boardTotal,
+    previousCount,
+    challengeCount
+} from '../config/levels.js';
 import { themes } from '../config/themes.js';
 
 function readPath(board, path) {
@@ -35,7 +42,7 @@ function packMove(move) {
 
 function historyLimit({ uses, earned, theme }, pending) {
     if (!pending) return uses.undo;
-    // 这一手可能刚好完成果园任务。提前保留上一手，奖励次数仍在实际结算时发放。
+    // 这一手可能刚好获得撤回奖励。提前保留上一手，奖励次数仍在实际结算时发放。
     const bonus = !earned && themes[theme].tool === 'undo' ? 1 : 0;
     return Math.max(1, Math.min(2, uses.undo + bonus));
 }
@@ -72,21 +79,19 @@ function validKind(n) {
     return inRange(n, 0, kindCount - 1);
 }
 
-function validId(n) {
-    return inRange(n, 1, 129);
-}
-
 function validBoard(board) {
     if (board?.level !== 1 || !inRange(board.blastSeed, 0, 0xffffffff)) return false;
     if (!Array.isArray(board.tiles) || !Array.isArray(board.tray)) return false;
     if (!board.tiles.length) return false;
+    const total = boardTotal(board);
+    if (total !== previousCount && total !== challengeCount) return false;
     const length = board.tiles.length + board.tray.length;
-    if (length < 3 || length > 129 || length % 3 || board.tray.length > capacity) return false;
+    if (length < 3 || length > total || length % 3 || board.tray.length > capacity) return false;
     const ids = new Set();
     const stacks = new Set();
     const counts = Array(kindCount).fill(0);
     for (const tile of [...board.tray, ...board.tiles]) {
-        if (!validId(tile?.id) || ids.has(tile.id) || !validKind(tile.kind)) return false;
+        if (!inRange(tile?.id, 1, total) || ids.has(tile.id) || !validKind(tile.kind)) return false;
         ids.add(tile.id);
         counts[tile.kind]++;
     }
@@ -95,18 +100,20 @@ function validBoard(board) {
     }
     for (const tile of board.tiles) {
         const { x, y, z, hidden } = tile;
-        if (!inRange(x, -3, 3) || !inRange(y, -3, 3) || !inRange(z, 0, 4)) return false;
+        if (!inRange(x, -3, 3) || !inRange(y, -3, 3) || !inRange(z, 0, maxStack - 1)) return false;
         if (x * x + y * y > 11 || !inRange(hidden, 0, 2)) return false;
         // 落地偏移是相邻支点间距的倍数。极端值会将仍计数的物件移出可点击区域。
         for (const shift of [tile.shiftX, tile.shiftY]) {
             if (shift != null && (!Number.isFinite(shift) || Math.abs(shift) > 2)) return false;
         }
         if (tile.twist != null && !Number.isFinite(tile.twist)) return false;
-        stacks.add((7 * y + x) * 5 + z);
+        stacks.add((7 * y + x) * maxStack + z);
     }
     if (stacks.size !== board.tiles.length || counts.some((n) => n % 3)) return false;
     // 提示会按层读取整摞，不能接受中间缺层的存档。
-    return board.tiles.every(({ x, y, z }) => z === 0 || stacks.has((7 * y + x) * 5 + z - 1));
+    return board.tiles.every(
+        ({ x, y, z }) => z === 0 || stacks.has((7 * y + x) * maxStack + z - 1)
+    );
 }
 
 function readMove(data, theme) {
@@ -117,10 +124,12 @@ function readMove(data, theme) {
     if (!inRange(mission?.chain, 0, 3) || !Array.isArray(mission.kinds)) return null;
     if (!mission.kinds.every(validKind)) return null;
     for (const set of [mission.marked, mission.picked]) {
-        if (!Array.isArray(set) || !set.every(validId)) return null;
+        if (!Array.isArray(set) || !set.every((id) => inRange(id, 1, boardTotal(board))))
+            return null;
     }
     if (!Array.isArray(fusion?.pending) || fusion.pending.length > 2) return null;
-    if (!fusion.pending.every(validKind) || !inRange(fusion.count, 0, 43)) return null;
+    if (!fusion.pending.every(validKind) || !inRange(fusion.count, 0, boardTotal(board) / 3))
+        return null;
     if (new Set(fusion.pending).size !== fusion.pending.length) return null;
     const strongest = readSkill(theme, fusion.best);
     if (fusion.count && !strongest) return null;
@@ -163,6 +172,7 @@ function readHistory(data, current) {
     while (index >= 0 && moves.length < limit) {
         const previous = readMove(history[index--], theme);
         if (!previous || previous.board.blastSeed !== current.board.blastSeed) break;
+        if (boardTotal(previous.board) !== boardTotal(current.board)) break;
         if (previous.board.tray.length === capacity || previous.score > next.score) break;
         const ids = new Set(
             [...previous.board.tiles, ...previous.board.tray].map((tile) => tile.id)

@@ -15,7 +15,8 @@ import { castBeats } from '../src/games/slice/config/castTiming.js';
 const required = {
     workshop: { 0: 0, 2: 10, 3: 5, 4: 2 },
     jade: { 1: 8, 2: 5, 3: 1 },
-    lantern: { 1: 2, 2: 7, 3: 4, 4: 3 }
+    lantern: { 1: 2, 2: 7, 3: 4, 4: 3 },
+    meadow: { 1: 9, 2: 8, 3: 0, 4: 10 }
 };
 
 for (const [theme, config] of Object.entries(skills)) {
@@ -102,7 +103,7 @@ for (const [theme, config] of Object.entries(skills)) {
     test(name + '图谱能单独试放隐藏技，退出后收藏与进度不变', async (t) => {
         const { tap, advance, frame } = await openSlice(t, null, { openLobby: theme });
         const saved = structuredClone(frame.saved);
-        tap(195, 583);
+        tap(151, 635);
         assert.ok(frame.labels.includes('隐藏试招  ›'));
         tap(102, 573);
         assert.ok(frame.labels.includes('试招 · ' + secret.name));

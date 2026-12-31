@@ -8,6 +8,20 @@ const cream = '#fffad5';
 
 // 顺序与每套牌面一致。三色分别用在碎片背面、主色火花和高光拖尾。
 export const blastPalettes = {
+    meadow: [
+        ['#425580', '#89b5ef', '#ebf7ff'],
+        ['#b66c2e', '#ffc65b', '#fffbda'],
+        ['#1b6358', '#62dfa9', '#f6fff5'],
+        ['#773d24', '#e3a36c', '#fff7d6'],
+        ['#4a2618', '#ff8521', '#fff1ce'],
+        ['#a92c12', '#ff6f3c', '#fff3ce'],
+        ['#c94d83', '#ff9ab9', '#fffaf8'],
+        ['#d76b11', '#ffda41', '#fffcc3'],
+        ['#17498b', '#5cd7ff', '#edffff'],
+        ['#974119', '#ed9642', '#ffeed2'],
+        ['#465fbb', '#8cbcff', '#e4fdff'],
+        ['#654297', '#bd7ff7', '#fff0bc']
+    ],
     lantern: [
         ['#92200d', '#ff551e', '#ffec91'],
         ['#cd4a04', '#ff9917', '#fff8ab'],

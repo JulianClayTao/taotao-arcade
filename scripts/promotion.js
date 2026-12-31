@@ -58,6 +58,16 @@ const designs = {
         ink: '#102353',
         base: '#125bbe',
         gold: '#64ddff'
+    },
+    meadow: {
+        file: '05-萌爪森林',
+        title: '森林巡游',
+        sub: '白兔、熊猫和狐狸，各消一组',
+        bottom: '召集你的森林伙伴',
+        items: skills.meadow.legend,
+        ink: '#113d32',
+        base: '#16745c',
+        gold: '#ffd886'
     }
 };
 const width = 390;
@@ -82,7 +92,7 @@ async function scene(theme) {
         art.energy.lamp = await load('silkLamp');
         art.energy.panel = await load('plumPanel');
     }
-    return { art, produce: createProduce(createCanvas, art), design: designs[theme] };
+    return { art, produce: createProduce(createCanvas, art, null), design: designs[theme] };
 }
 
 function frame(scale, h = height) {
@@ -252,14 +262,14 @@ async function jpeg(canvas, w, h, limit) {
 }
 
 async function overview(prints, posters, cards) {
-    const canvas = createCanvas(1104, 1488);
+    const columns = Object.entries(designs);
+    const canvas = createCanvas(72 + columns.length * 258, 1488);
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#101932';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
     box(ctx, 42, 35, 6, 34, 3, '#ffd471');
     label(ctx, game.title, 147, 52, 32, '#fff7e7', 900);
     label(ctx, '首发素材总览', 337, 53, 22, '#cedbf6');
-    const columns = Object.entries(designs);
     for (const [i, [theme]] of columns.entries()) {
         label(ctx, '0' + (i + 1) + '    ' + themes[theme].name, 165 + i * 258, 115, 20, '#ffd471');
     }
@@ -269,9 +279,9 @@ async function overview(prints, posters, cards) {
         [cards, '好友分享卡', '500 × 400', 1210, 197]
     ];
     for (const [folder, title, size, y, h] of rows) {
-        box(ctx, 42, y - 41, 1020, 29, 7, '#243253');
+        box(ctx, 42, y - 41, canvas.width - 84, 29, 7, '#243253');
         label(ctx, title, 119, y - 26, 18, '#e5edff');
-        label(ctx, size, 980, y - 26, 16, '#c6d8f8');
+        label(ctx, size, canvas.width - 124, y - 26, 16, '#c6d8f8');
         for (const [i, [, design]] of columns.entries()) {
             const art = await loadImage(join(folder, design.file + '.jpg'));
             ctx.drawImage(art, 42 + 258 * i, y, 246, h);
@@ -280,7 +290,7 @@ async function overview(prints, posters, cards) {
     label(
         ctx,
         '推荐展示顺序     01 晴日果园     /     02 云海玉境     /     03 万家灯火',
-        552,
+        canvas.width / 2,
         1446,
         19,
         '#ffe4a8'

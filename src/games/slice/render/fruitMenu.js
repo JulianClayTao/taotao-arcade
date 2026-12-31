@@ -1,5 +1,5 @@
-import { tools, toolX, center } from './layout.js';
-import { levels, kindCount, extraSeconds, videoSeconds } from '../config/levels.js';
+import { tools, toolX, center, fillSurface, titleBottom } from './layout.js';
+import { levels, kindCount, extraSeconds, videoSeconds, challengeCount } from '../config/levels.js';
 import { themes } from '../config/themes.js';
 import { clearPercent } from '../utils/records.js';
 import { box, line, oval, label, finish, gradient } from '../../../utils/canvas.js';
@@ -47,13 +47,13 @@ function menuItems(state) {
     const items = [];
     if (state.screen === 'lost' || state.screen === 'timeout') {
         if (state.canRevive) items.push(['revive', revivalLabel(state)]);
-        const restart = state.restartLevel !== state.board.level ? '从第一关重来' : '再来一局';
+        const restart = state.restartLevel === 1 ? '重试第二关' : '再来一局';
         items.push(['restart', restart], ['levels', '选择难度']);
     } else {
         const challenge = state.board.level === 1;
         items.push(['resume', '继续游戏'], ['restart', challenge ? '从第一关重来' : '重新开始']);
         if (!challenge) items.push(['levels', '选择难度']);
-        items.push(['sound', state.muted ? '音效已关  ·  点击开启' : '音效已开  ·  点击关闭']);
+        items.push(['sound', state.muted ? '音效 已关' : '音效 已开']);
     }
     items.push(['home', '返回大厅']);
     return items;
@@ -84,13 +84,20 @@ export function menuButtons(state, layout) {
     else if (confirmations[state.screen]) start = middle + 20;
     menuItems(state).forEach(([id, text], i) => {
         const y = start + i * 48;
-        if (
-            state.canShare &&
+        const share =
             id === 'home' &&
-            (state.screen === 'lost' || state.screen === 'timeout')
-        ) {
+            state.canShare &&
+            (state.screen === 'lost' || state.screen === 'timeout');
+        if (id === 'sound' || share) {
+            const music = state.musicMuted ? '音乐 已关' : '音乐 已开';
             buttons.push({ id, text, x: center - 62, y, w: 110 });
-            buttons.push({ id: 'share', text: '分享挑战', x: center + 62, y, w: 110 });
+            buttons.push({
+                id: share ? 'share' : 'music',
+                text: share ? '分享挑战' : music,
+                x: center + 62,
+                y,
+                w: 110
+            });
             return;
         }
         const disabled = id === 'revive' && state.reviveReady === false;
@@ -129,8 +136,9 @@ export function drawRecovery(ctx, layout, theme) {
 
 export function fruitMenuAt(state, layout, x, y) {
     if (state.screen) return buttonAt(menuButtons(state, layout), x, y);
-    if (!state.turn && !state.reveal && x >= 6 && x < 132 && y >= 0 && y < 48) return 'pause';
-    if (Math.hypot(x - 366, y - 20) < 25) return 'pause';
+    if (!state.turn && !state.reveal && x >= 6 && x < 132 && y >= 0 && y < titleBottom)
+        return 'pause';
+    if (y >= 0 && Math.hypot(x - 366, y - 22) < 23) return 'pause';
     for (let i = 0; i < tools.length; i++) {
         if (Math.hypot(x - toolX(i), y - layout.toolY) < 31) return tools[i];
     }
@@ -271,8 +279,8 @@ function drawMenuText(ctx, state, y, { ink, shadow }) {
     if (!canRevive) return;
 
     let tip = '复活后会提示一组可消物件';
-    if (screen === 'lost') tip = '最后三个' + noun + '会放回盘中';
-    else if (state.revival?.returned) tip = '最后两件放回盘中，给你留出三格';
+    if (screen === 'lost') tip = '最近收取的三个' + noun + '会放回盘中';
+    else if (state.revival?.returned) tip = '放回最近收取的两件，留出三格';
     const message = state.saveFailed ? '请先重试存档，以免丢失复活奖励' : state.adMessage || tip;
     label(ctx, message, center, y - 50, 13, ink, 500);
     const rule = state.demo
@@ -294,13 +302,20 @@ export function drawFruitMenu(ctx, state, layout) {
     const bottom = last ? last.y + 45 : y + 19;
     ctx.save();
     ctx.fillStyle = '#1e150f90';
-    ctx.fillRect(0, 0, 390, layout.height);
+    fillSurface(ctx, layout);
     panel(ctx, top, bottom, theme);
     if (screen === 'levels') {
         label(ctx, '选择难度', center, y - 151, 24, ink, 900);
         label(ctx, '27 个' + noun + '  ·  6 种  ·  不限时', center, y - 45, 14, ink, 500);
         const info = state.unlocked
-            ? '129 个' + noun + '  ·  ' + kindCount + ' 种  ·  ' + levels[1].time / 60 + ' 分钟'
+            ? challengeCount +
+              ' 个' +
+              noun +
+              '  ·  ' +
+              kindCount +
+              ' 种  ·  ' +
+              levels[1].time / 60 +
+              ' 分钟'
             : '通过第一关后解锁';
         label(ctx, info, center, y + 59, 14, ink, 500);
     } else {

@@ -4,6 +4,7 @@ export const bounceTime = (i) => 0.52 + i * 0.046;
 export const echoTime = 0.7;
 
 const echoes = {
+    meadow: [echoTime, 'meadowTwinkle', 1.27, 0.36],
     orchard: [echoTime, 'fruitBerry', 1.31, 0.38],
     workshop: [echoTime, 'boltSnap', 1.25, 0.37],
     jade: [echoTime, 'jadeFrost', 1.4, 0.19],
@@ -68,7 +69,25 @@ function street(beats, form, kinds, count) {
         );
 }
 
-const accents = { orchard: fruit, workshop: machine, jade, lantern: street };
+function forest(beats, form, kinds, count) {
+    if (form === 0) beats.push([0.32, 'meadowTwinkle', 1.05, 0.32]);
+    if (form === 1) {
+        for (let i = 0; i < count; i++) {
+            beats.push([bounceTime(i), 'meadowBounce', 0.92 + i * 0.1, 0.32]);
+        }
+    }
+    if (form === 2) beats.push([0.4, 'meadowHush', 0.87, 0.35]);
+    if (form === 3) beats.push([0.39, 'meadowPaw', 1.13, 0.37], [0.57, 'meadowPuff', 1.06, 0.34]);
+    if (form === 4) beats.push([0.36, 'meadowPuff', 0.92, 0.32], [0.65, 'meadowLeaf', 1.12, 0.3]);
+    if (form === 5) {
+        for (const [i, kind] of kinds.entries()) {
+            beats.push([0.36 + i * 0.115, 'meadowPaw', 0.91 + kind * 0.03, 0.37]);
+        }
+        beats.push([0.74, 'meadowTwinkle', 1.16, 0.36]);
+    }
+}
+
+const accents = { orchard: fruit, workshop: machine, jade, lantern: street, meadow: forest };
 
 export function castBeats(theme, power, awakened) {
     const { skill, targets } = power;

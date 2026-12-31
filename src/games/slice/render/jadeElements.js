@@ -162,7 +162,7 @@ function frost(ctx, frame, layout, poses, produce) {
     const spread = smooth((t - 0.52) / 0.29);
     crystal(ctx, x, y, 71, spread, age * 0.38);
     if (power.seconds) {
-        const timerY = (layout.cy - layout.ry + 46) * 0.5;
+        const timerY = layout.clockY;
         frostPath(ctx, frame, { x: center, y: timerY + 14 }, spread);
         for (const side of [-1, 1]) {
             crystal(ctx, center + side * 51, timerY, 21, smooth((t - 0.7) * 9), side * 0.5);

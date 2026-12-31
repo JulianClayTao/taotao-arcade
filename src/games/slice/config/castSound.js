@@ -1,8 +1,10 @@
+import { meadowSkills } from './meadowSound.js';
 import { lanternSkills } from './lanternSound.js';
 
 // 每层依次是声道、播放速率和音量，起势、命中和余音由画面时钟驱动。
 export const castSounds = {
     lantern: lanternSkills,
+    meadow: meadowSkills,
     orchard: [
         {
             // 果汁飞溅

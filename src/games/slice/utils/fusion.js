@@ -48,11 +48,24 @@ function lanternForm(has) {
     return 0;
 }
 
+function meadowForm(has) {
+    // 优先识别搭档，保证松果、停表、开袋与卷回都能在配方里找到主角。
+    if (has(9) && (has(6) || has(7))) return 1;
+    if (has(8) && (has(2) || has(1))) return 2;
+    if (has(0) && (has(5) || has(4))) return 3;
+    if (has(10)) return 4;
+    if (has(9)) return 1;
+    if (has(8)) return 2;
+    if (has(0)) return 3;
+    return 0;
+}
+
 const forms = {
     orchard: orchardForm,
     workshop: workshopForm,
     jade: jadeForm,
-    lantern: lanternForm
+    lantern: lanternForm,
+    meadow: meadowForm
 };
 
 function title(theme, form, has) {

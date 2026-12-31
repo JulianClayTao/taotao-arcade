@@ -1,5 +1,18 @@
 // 大厅、对局和图鉴共用同一组材质色。浅底上的文字与深色按钮分开取色。
 export const themeStyles = {
+    meadow: {
+        ink: '#143e37',
+        raised: '#ff966b',
+        base: '#e04536',
+        shadow: '#873221',
+        rim: '#17705b',
+        shine: '#f5ec9a',
+        paper: '#fffbea',
+        shade: '#ffeacc',
+        trim: '#ebb66d',
+        goal: '收齐玩偶',
+        badges: ['初遇萌爪', '森林全家福']
+    },
     orchard: {
         ink: '#063f3e',
         raised: '#ffbe1b',

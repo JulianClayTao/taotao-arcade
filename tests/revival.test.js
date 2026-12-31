@@ -11,6 +11,7 @@ import {
     planRevival
 } from '../src/games/slice/utils/board.js';
 import { newFusion } from '../src/games/slice/utils/fusion.js';
+import { maxStack } from '../src/games/slice/config/levels.js';
 import { themes } from '../src/games/slice/config/themes.js';
 
 // 数字代表一件物品，数组代表由下至上的同一摞。
@@ -40,12 +41,12 @@ function verify(before, plan, theme = 'jade') {
     for (const tile of board.tiles) {
         const { x, y, z } = tile;
         assert.ok([x, y, z].every(Number.isInteger));
-        assert.ok(x * x + y * y <= 11 && z >= 0 && z <= 4);
-        stacks.add(position(tile) * 5 + z);
+        assert.ok(x * x + y * y <= 11 && z >= 0 && z < maxStack);
+        stacks.add(position(tile) * maxStack + z);
     }
     assert.equal(stacks.size, board.tiles.length);
     for (const tile of board.tiles) {
-        if (tile.z > 0) assert.ok(stacks.has(position(tile) * 5 + tile.z - 1));
+        if (tile.z > 0) assert.ok(stacks.has(position(tile) * maxStack + tile.z - 1));
     }
     for (const tile of board.tiles.concat(board.tray)) {
         const original = inventory.get(tile.id);
@@ -158,7 +159,7 @@ test('已清空和缺少整组的异常盘面不凭空补牌', () => {
     }
 });
 
-test('四主题随机发牌和爆破后，逐格验证复活路线、库存与堆叠', () => {
+test('各主题随机发牌和爆破后，逐格验证复活路线、库存与堆叠', () => {
     for (const [i, theme] of Object.keys(themes).entries()) {
         for (let seed = 1; seed <= 12; seed++) {
             const random = landingRandom(seed, i + 1);

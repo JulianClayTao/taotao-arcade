@@ -24,6 +24,10 @@ export async function openSlice(t, savePoster, options = {}) {
             createLinearGradient: gradient,
             getImageData: () => ({ data: empty }),
             createRadialGradient: gradient,
+            // 合成静止盘面时，本帧的物件来自上一次画到离屏画布的网格。
+            drawImage(source) {
+                if (source?.pile) Object.assign(frame, source.pile);
+            },
             measureText: (s) => ({ width: String(s).length * 14 }),
             fillText: (s) => frame.labels.push(String(s))
         },
@@ -44,6 +48,7 @@ export async function openSlice(t, savePoster, options = {}) {
     function canvas(width, height) {
         const paint = Object.create(ctx);
         const buffer = { width, height, labels: [], getContext: () => paint };
+        paint.canvas = buffer;
         paint.fillText = (value) => buffer.labels.push(String(value));
         paint.drawImage = (asset, ...args) => {
             // 包裹整图绘入，其他物件从图集中裁切，分别记录两张贴图。
@@ -60,9 +65,9 @@ export async function openSlice(t, savePoster, options = {}) {
             },
 
             draw(context, items) {
-                frame.items = items;
-                frame.atlas = atlas.source;
-                frame.cover = atlas.cover;
+                const pile = { items, atlas: atlas.source, cover: atlas.cover };
+                if (context === ctx) Object.assign(frame, pile);
+                else context.canvas.pile = pile;
             },
 
             dispose() {}
@@ -83,7 +88,10 @@ export async function openSlice(t, savePoster, options = {}) {
                 options.rewarded,
                 options.openLobby ?? true,
                 options.sharing,
-                mesh
+                options.createMusic,
+                mesh,
+                options.trial,
+                options.yearPreview
             );
             game.resize(view);
         });

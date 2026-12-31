@@ -1,3 +1,4 @@
+import { fillSurface, drawBackdrop } from './layout.js';
 import { clamp, smooth } from './jadeCast.js';
 import { blastPalettes } from './themeBurst.js';
 import { timing } from '../config/itemTiming.js';
@@ -43,7 +44,7 @@ function halo(ctx, x, y, r, color, intensity) {
     ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
 }
 
-function lightTown(ctx, energy, h, time, waves, show) {
+export function lightTown(ctx, energy, h, time, waves, show) {
     const sy = h / 693;
     ctx.globalCompositeOperation = 'lighter';
     const lit = show ? 1 : energy.progress;
@@ -434,16 +435,24 @@ export function createLanternSky(play) {
                 next = time + (victory ? 0.64 : 2.5);
             }
             ctx.save();
-            ctx.drawImage(background, -1, 0, 392, h);
+            drawBackdrop(ctx, layout, background);
             ctx.fillStyle = '#060c25';
             ctx.globalAlpha = lobby ? 0.04 : 0.18 * (1 - energy.progress) * (1 - energy.festival);
-            ctx.fillRect(0, 0, 390, h);
+            fillSurface(ctx, layout);
             for (let i = waves.length - 1; i >= 0; i--) {
                 waves[i].age += dt;
                 if (waves[i].age > 1.8) waves.splice(i, 1);
             }
+            // 灯窗和倒影跟随背景原画，升空轨迹仍从安全区内的爆点出发。
+            ctx.save();
+            if (layout.surface) {
+                const { x, y, width, height } = layout.surface;
+                ctx.translate(x, y);
+                ctx.scale(width / 390, height / h);
+            }
             lightTown(ctx, energy, h, time, waves, victory);
             lanterns(ctx, time, h, energy, victory);
+            ctx.restore();
             ctx.globalCompositeOperation = 'lighter';
             for (let i = shells.length - 1; i >= 0; i--) {
                 const s = shells[i];

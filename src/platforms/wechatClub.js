@@ -26,7 +26,7 @@ export function createGameClub() {
                 button?.hide();
                 return;
             }
-            // 窗口重新测量或主题切换后，沿用旧坐标会覆盖相邻的分享按钮。
+            // 窗口重新测量或切换主题时，同步更新原生按钮的位置和配色。
             if (style !== placement) {
                 dispose();
                 button = api.createGameClubButton({

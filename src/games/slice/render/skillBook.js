@@ -1,15 +1,17 @@
+import { fillSurface, titleBottom } from './layout.js';
 import { icon } from './summon.js';
 import { smooth } from './jadeCast.js';
 import { closeButton, drawProduce } from './fruitBook.js';
-import { lanternMeterY } from './lanternHud.js';
 import { blastPalettes } from './themeBurst.js';
 import { drawPlate, drawFinaleButton } from './skillPlates.js';
 import { recipe } from '../utils/fusion.js';
 import { grades, medals, skills } from '../config/skills.js';
 import { themes } from '../config/themes.js';
+import { clearPercent } from '../utils/records.js';
 import { shelves, drawCabinet } from './collectionShelf.js';
 import { arrivals } from '../config/castTiming.js';
 import { box, line, oval, label } from '../../../utils/canvas.js';
+import { themeStyles } from '../config/themeStyles.js';
 
 const bookHeight = 564;
 const closeX = 336;
@@ -20,13 +22,8 @@ const lanternMedals = ['#ffdfbc', '#ffaaa0', '#ffdb66'];
 const secretX = 102;
 const finaleX = 254;
 
-function meterY(layout) {
-    if (layout.lantern) return lanternMeterY;
-    return (layout.cy - layout.ry + 46) * 0.5;
-}
-
 export function meterHit(layout, x, y) {
-    return Math.abs(meterY(layout) - y) < 18 && x > 9 && x < 135;
+    return y >= titleBottom && y < layout.meterY + 18 && x > 9 && x < 138;
 }
 
 // 每件从自己的蓄能格飞出，抵达爆点的帧与材质音共用时间表。
@@ -67,17 +64,59 @@ function ingredients(ctx, scene, art, top) {
     }
 }
 
+// 实战把清盘进度和组合槽排进同一行。试招的中央留给计时器。
+function progress(ctx, state, layout, y, style, caption) {
+    const board = state.turn?.board || state.board;
+    const remaining = board.tiles.length + board.tray.length;
+    const percent = clearPercent(board);
+    const unit = layout.lantern ? ' 件' : ' 个';
+    const color = layout.lantern ? '#ffdc80' : style.shine;
+    line(ctx, [137, y - 8, 137, y + 8], ivory + '69', 1);
+    if (!caption) label(ctx, '清盘 ' + percent + '%', 181, y, 12, ivory, 800);
+    const start = caption ? 149 : 218;
+    const width = 289 - start;
+    const track = y + (caption ? 9 : -2.5);
+    const height = caption ? 2.4 : 5;
+    box(ctx, start, track, width, height, height / 2, '#00000055', '#ffffff40', 0.6);
+    if (percent > 0) {
+        const length = Math.max(height, (width * percent) / 100);
+        box(ctx, start, track, length, height, height / 2, color);
+    }
+    const fill = layout.lantern ? '#ffe5a5' : style.shade;
+    box(ctx, 299, y - 10.5, 74, 21, 10.5, fill);
+    label(ctx, '剩 ' + remaining + unit, 336, y, 12.5, style.ink, 900);
+}
+
 export function drawCharge(ctx, state, layout, art, scene) {
-    if (scene && !scene.awakened && scene.t < 0.44) ingredients(ctx, scene, art, meterY(layout));
-    // 留出灯笼和金羊飞过屋檐的位置，落地后恢复组合槽。
-    if (layout.lantern && scene?.fade > 0.18) return;
-    const y = meterY(layout);
-    const { pending, count } = state.fusion;
-    const { dark, legend } = skills[state.theme];
-    const lantern = state.theme === 'lantern';
+    const y = layout.meterY;
+    if (scene && !scene.awakened && scene.t < 0.44) ingredients(ctx, scene, art, y);
+    const { pending, count, last } = state.fusion;
+    const { legend } = skills[state.theme];
+    const style = themeStyles[state.theme];
+    const lantern = layout.lantern;
     const palette = lantern ? lanternMedals : medals;
     const edge = lantern ? '#dda964' : '#d4edf588';
-    box(ctx, 12, y - 13, 120, 26, 13, dark + 'ed', '#ffe8a7', 1.25);
+    const dark = lantern ? '#350f1c' : style.ink;
+    const trigger = pending.length === 2;
+    const active = scene?.skill;
+    const caption = Boolean(active) || trigger || count > 0;
+    const practice = state.practice;
+    ctx.save();
+    ctx.shadowColor = '#381d0860';
+    ctx.shadowBlur = 5;
+    ctx.shadowOffsetY = 2;
+    box(
+        ctx,
+        12,
+        y - 14,
+        practice ? 120 : 366,
+        28,
+        14,
+        dark + 'ed',
+        lantern ? '#ffc86a' : '#ffefbf',
+        1.2
+    );
+    ctx.restore();
     label(ctx, '组合技', 38, y, 12, ivory, 900);
     for (let i = 0; i < 3; i++) {
         const x = 69 + i * 23;
@@ -95,33 +134,29 @@ export function drawCharge(ctx, state, layout, art, scene) {
         );
         if (kind !== undefined) drawProduce(ctx, art.produce, kind, x, y, 21);
     }
-    if (scene && !lantern) {
-        const { skill } = scene;
-        box(ctx, 262, y - 16, 115, 32, 12, dark + 'f7', palette[skill.rank], 1);
-        icon(ctx, art, skill, 279, y, 29, scene.age);
-        label(ctx, skill.name, 332, y - 6, 12.1, ivory, 900);
-        label(
-            ctx,
-            '组合技 ' + String(skill.id).padStart(3, '0'),
-            332,
-            y + 7,
-            10.4,
-            palette[skill.rank],
-            700
-        );
+    if (!practice) progress(ctx, state, layout, y, style, caption);
+    if (!caption) return;
+    const mid = practice ? 319 : 219;
+    const cy = practice ? y : y - 2;
+    if (practice) box(ctx, 262, y - 14, 115, 28, 14, dark + 'ed', '#ffd268', 1);
+    if (active) {
+        const number = '组合技 ' + String(active.id).padStart(3, '0');
+        if (practice) {
+            label(ctx, active.name, mid, y - 6, 12, ivory, 900);
+            label(ctx, number, mid, y + 6, 10, palette[active.rank], 700);
+        } else {
+            label(ctx, active.name, mid - 38, cy, 12.2, ivory, 900);
+            label(ctx, number, mid + 31, cy, 11, palette[active.rank], 800);
+        }
         return;
     }
-    if (pending.length === 2) {
-        box(ctx, 262, y - 13, 115, 26, 13, dark + 'ed', '#ffd268', 1);
-        label(ctx, '再消一种触发', 319, y, 13, ivory, 900);
+    if (trigger) {
+        label(ctx, '再消一种触发', mid, cy, 12.4, '#ffdf81', 900);
         return;
     }
-    if (!count) return;
-    const last = state.fusion.last;
-    box(ctx, 262, y - 13, 115, 26, 13, dark + 'e8', palette[last.rank], 1);
-    icon(ctx, art, last, 278, y, 26);
-    const summary = lantern ? last.name + ' ×' + count : last.name + '  ·  ' + count + '次';
-    label(ctx, summary, 331, y, 11.8, palette[last.rank], 900);
+    icon(ctx, art, last, mid - 42, cy, 21);
+    const summary = last.name + ' ×' + count;
+    label(ctx, summary, mid + 10, cy, 11.8, palette[last.rank], 900);
 }
 
 // 每个示例都走实战的配方判定，图谱直接展示可重复的合成路径。
@@ -179,7 +214,7 @@ export function drawSkillBook(ctx, state, layout, art, held) {
     const found = state.stats.recipes[theme];
     ctx.save();
     ctx.fillStyle = '#060c16a8';
-    ctx.fillRect(0, 0, 390, layout.height);
+    fillSurface(ctx, layout);
     ctx.translate(0, (layout.height - bookHeight) / 2);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -210,7 +245,7 @@ export function drawSkillBook(ctx, state, layout, art, held) {
     for (const [i, kind] of hidden.kinds.entries()) {
         const x = secretX + (i - 1) * 25;
         if (known || i < 2) drawProduce(ctx, art.produce, kind, x, y + 8, 19);
-        else label(ctx, '?', x, y + 8, 15, ivory, 900);
+        else ctx.drawImage(art.cover, x - 10, y - 2, 20, 20);
     }
     ctx.translate(finaleX, previewY);
     drawFinaleButton(ctx, theme, held === 'show');

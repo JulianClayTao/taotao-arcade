@@ -1,5 +1,5 @@
 import { recipe, recipeById } from './fusion.js';
-import { kindCount } from '../config/levels.js';
+import { kindCount, boardTotal } from '../config/levels.js';
 import { themes } from '../config/themes.js';
 
 export function recordDay(today = new Date()) {
@@ -81,8 +81,18 @@ export function readRecords(data) {
         const saved = data?.collections?.[theme];
         const history = saved ?? (theme === 'orchard' ? data : null);
         const collection = { best: readCount(history?.best), wins: readCount(history?.wins) };
+        const peak = readCount(history?.peak, 100);
+        if (peak) collection.peak = peak;
         if (theme !== 'orchard') collection.seen = uniqueKinds(saved?.seen);
         collections[theme] = collection;
+    }
+    // 旧存档只保留十条总榜成绩，按已有的主题标记补回能确认的历史进度。
+    const runs = readRuns(data?.runs);
+    for (const run of runs) {
+        if (run.theme && run.percent) {
+            const collection = collections[run.theme];
+            if (!collection.wins) collection.peak = Math.max(collection.peak ?? 0, run.percent);
+        }
     }
     return {
         day: today,
@@ -90,7 +100,7 @@ export function readRecords(data) {
         seen: uniqueKinds(data?.seen),
         collections,
         recipes,
-        runs: readRuns(data?.runs),
+        runs,
         best: readCount(data?.best),
         wins: readCount(data?.wins)
     };
@@ -107,7 +117,7 @@ export function updateBest(stats, theme, best) {
 }
 
 export function clearPercent(board) {
-    const total = board.level === 1 ? 129 : 27;
+    const total = boardTotal(board);
     return Math.floor((100 * (total - board.tiles.length - board.tray.length)) / total);
 }
 
@@ -123,9 +133,11 @@ export function recordRun(state) {
         stats.todayBest = 0;
     }
     stats.todayBest = Math.max(stats.todayBest, percent);
+    const collection = stats.collections?.[theme];
+    if (collection && percent > (collection.peak ?? 0)) collection.peak = percent;
     if (percent === 100) {
         stats.wins++;
-        stats.collections[theme].wins++;
+        collection.wins++;
     }
     const run = { date: today.slice(5), theme, best, percent, score };
     if (state.fusion?.best) run.skill = state.fusion.best;

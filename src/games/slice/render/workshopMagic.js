@@ -1,4 +1,4 @@
-import { center } from './layout.js';
+import { center, fillSurface } from './layout.js';
 import { band, alloy } from './vessel.js';
 import { tau, clamp, smooth } from './jadeCast.js';
 import { drawProduce } from './fruitBook.js';
@@ -46,7 +46,7 @@ export function workshopSky(ctx, frame, layout, art) {
     ambient.addColorStop((cy + ry + 4) / height, shade);
     ambient.addColorStop(layout.trayY / height, '#03142f22');
     ctx.fillStyle = ambient;
-    ctx.fillRect(0, 0, 390, height);
+    fillSurface(ctx, layout);
     ctx.lineJoin = 'round';
     for (let i = 0; i < 4; i++) {
         const side = sides[i % 2];
@@ -359,7 +359,7 @@ function escapement(ctx, frame, layout, targets) {
     const { x, y, t, age, power, color } = frame;
     const phase = (1 - (1 - clamp(t / 0.52)) ** 1.64) * tau * 2;
     const size = 0.56 + 0.44 * smooth(t * 4) - 0.53 * smooth((t - 0.6) * 4);
-    const clock = { x: center, y: (layout.cy - layout.ry + 46) * 0.5 };
+    const clock = { x: center, y: layout.clockY };
     if (power.seconds && t > 0.52) {
         const q = smooth((t - 0.52) * 6);
         arc(ctx, frame, clock, q, cyan, Math.floor(age * 15));

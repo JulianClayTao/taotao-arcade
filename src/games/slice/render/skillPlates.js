@@ -112,6 +112,7 @@ function lantern(ctx, legend) {
 }
 
 const plates = {
+    meadow: { draw: orchard, size: 74, ink: '#133931', detail: '#6e321c', button: '#ffc474' },
     orchard: { draw: orchard, size: 73, ink: '#6d290a', detail: '#8c4319', button: '#ffbf3d' },
     jade: { draw: jade, size: 71, ink: '#fff3be', detail: '#baf8df', button: '#9dffcc' },
     workshop: { draw: workshop, size: 66, ink: '#ffe3a1', detail: '#cae9ff', button: '#ffab24' },
@@ -171,7 +172,7 @@ export function drawFinaleButton(ctx, theme, pressed) {
     box(ctx, -77, -16, 154, 32, radius - 4, null, shadow + '55', 1);
     for (const side of [-1, 1]) {
         if (theme === 'workshop') bolt(ctx, side * 69, 0, 4.3);
-        else if (theme === 'orchard') leaves(ctx, side * 67, 2, side);
+        else if (theme === 'orchard' || theme === 'meadow') leaves(ctx, side * 67, 2, side);
         else {
             const x = side * 68;
             line(ctx, [x - 5, 0, x, -5, x + 5, 0, x, 5, x - 5, 0], shadow, 1.3);

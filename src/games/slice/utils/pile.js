@@ -63,7 +63,7 @@ function restOn(tile, target, settled, random) {
 }
 
 // 按爆心到玉牌的方向给出飞行距离和偏角。碰到盘边会折回，落在已有牌堆上会增加一层。
-function destination(surface, tile, center, blocked, stack, random) {
+function destination(surface, tile, center, blocked, stack, random, maxStack) {
     const angle = Math.atan2(tile.y - center.y, tile.x - center.x) + (random() - 0.5) * 1.9;
     const length = 1.2 + random() * 1.55;
     let tx = tile.x + Math.cos(angle) * length;
@@ -84,7 +84,7 @@ function destination(surface, tile, center, blocked, stack, random) {
             const key = y * 7 + x;
             if (blocked.has(key)) continue;
             const top = surface.get(key);
-            if (top && top.z >= 4) continue;
+            if (top && top.z >= maxStack - 1) continue;
             if (top && surface.size <= 8) continue;
             const z = top ? top.z + 1 : 0;
             let score = (x - tx) ** 2 + (y - ty) ** 2 + random() * 0.96;
@@ -97,6 +97,32 @@ function destination(surface, tile, center, blocked, stack, random) {
         }
     }
     return best;
+}
+
+// 挑战关的外圈高堆失稳后，顺坡滑到相邻低处。只动一次原堆顶，不覆盖爆心和待接力的物件。
+function slideDown(candidates, surface, blocked, settled, moved, pending, random) {
+    let left = 3;
+    for (const { tile } of candidates) {
+        if (!left || blocked.has(position(tile)) || tile.z < 3) continue;
+        let low;
+        for (const neighbor of surface.values()) {
+            if (neighbor.z + 3 > tile.z || blocked.has(position(neighbor))) continue;
+            if (distance(tile, neighbor) > 2 || (low && low.z <= neighbor.z)) continue;
+            low = neighbor;
+        }
+        if (!low) continue;
+        const under = settled.find((p) => position(p) === position(tile) && p.z === tile.z - 1);
+        if (!under) continue;
+        const target = { x: low.x, y: low.y, z: low.z + 1 };
+        const landed = restOn(tile, target, settled, random);
+        landed.twist = (random() - 0.5) * Math.PI;
+        settled[settled.indexOf(tile)] = landed;
+        moved.add(tile.id);
+        blocked.add(position(tile));
+        blocked.add(position(low));
+        pending.push(under.id);
+        left--;
+    }
 }
 
 // 按爆破前的堆顶圈定范围，不看暗牌图案、压在爆点下的牌或本局的随机种子。
@@ -132,7 +158,7 @@ export function blastArea(tiles, center, wave = 0) {
     return { inner, outer, focus, dark, dense, bright, high, edge, wave };
 }
 
-export function scatterPile(tiles, center, area, pending, random) {
+export function scatterPile(tiles, center, area, pending, random, rules) {
     const surface = tops(tiles);
     const under = surface.get(position(center));
     // 从侧面抽走下层牌时，降下来的原堆顶不属于新露出的牌。
@@ -176,7 +202,7 @@ export function scatterPile(tiles, center, area, pending, random) {
             target = { x: perch.x, y: perch.y, z: perch.z + 1 };
             stackedTogether = true;
             perch = null;
-        } else target = destination(surface, tile, center, blocked, stack, random);
+        } else target = destination(surface, tile, center, blocked, stack, random, rules.maxStack);
         if (!target) continue;
         const source = position(tile);
         const revealed = tiles.find(
@@ -193,6 +219,9 @@ export function scatterPile(tiles, center, area, pending, random) {
         surface.set(position(target), landed);
         blocked.add(position(target));
         if (dense && !stackedTogether && target.z <= 2 && !tile.hidden) perch = target;
+    }
+    if (rules.sliding && area.wave && dense) {
+        slideDown(candidates.slice(limit), surface, blocked, settled, moved, pending, random);
     }
     return { settled, moved };
 }

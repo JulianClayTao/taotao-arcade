@@ -26,7 +26,7 @@ function labels(state) {
 }
 
 test('五字标题全宽可暂停，右侧空白、翻面和连消时不响应标题点击', () => {
-    for (const theme of ['orchard', 'jade', 'lantern', 'workshop']) {
+    for (const theme of ['orchard', 'jade', 'lantern', 'workshop', 'meadow']) {
         const state = { ...challenge, theme };
         assert.equal(fruitMenuAt(state, layout, 6, 0), 'pause');
         assert.equal(fruitMenuAt(state, layout, 131, 47), 'pause');
@@ -76,13 +76,15 @@ test('满槽和超时都计算槽内物件，免费重开、视频复活与失�
             ['orchard', '个水果'],
             ['jade', '个玉雕'],
             ['workshop', '个零件'],
-            ['lantern', '个年货']
+            ['lantern', '个年货'],
+            ['meadow', '个玩偶']
         ]) {
-            const state = { ...challenge, theme, screen, unlocked: 0, restartLevel: 0 };
+            const state = { ...challenge, theme, screen };
             const ad = { ...state, canRevive: true, adMessage: '未看完，仍可重试' };
             const summary = '清盘进度 93%  ·  还剩 9 ' + unit + '  ·  只差 3 组';
             const text = labels(state);
             assert.ok(text.includes(summary));
+            assert.ok(text.includes('重试第二关'));
             assert.ok(!text.some((s) => s.includes('视频复活')));
             assert.equal(fruitMenuAt(state, layout, 195, middle + 5), 'restart');
             assert.equal(fruitMenuAt(state, layout, 195, middle + 53), 'levels');
@@ -90,6 +92,7 @@ test('满槽和超时都计算槽内物件，免费重开、视频复活与失�
 
             const retry = labels(ad);
             assert.ok(retry.includes(summary));
+            assert.ok(retry.includes('重试第二关'));
             assert.ok(retry.includes(ad.adMessage));
             assert.equal(fruitMenuAt(ad, layout, 195, middle + 5), 'revive');
             assert.equal(fruitMenuAt(ad, layout, 195, middle + 53), 'restart');

@@ -307,7 +307,7 @@ export function createFruitBurst() {
             return;
         }
         if (type === 'combo') {
-            if (amount >= 2) caption = { x, y, amount, age: 0, life: 0.44 };
+            if (amount >= 2) caption = { x, y, amount, age: 0, life: 0.55 };
             return;
         }
         const burst = type === 'hit' || type === 'slam' || type === 'win';

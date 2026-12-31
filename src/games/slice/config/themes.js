@@ -2,6 +2,7 @@
 export const themes = {
     jade: {
         name: '云海玉境',
+        sizes: [1.13, 1.08, 1.16, 0.88, 0.81, 1.04, 0.88, 0.99, 0.86, 1.21, 1.14, 0.9],
         touch: { press: 0.065, lift: 43, bounce: 5, spin: 0.28, arc: 19 },
         noun: '玉雕',
         cover: '玉匣',
@@ -36,9 +37,10 @@ export const themes = {
     },
     orchard: {
         name: '晴日果园',
+        sizes: [1.07, 1.26, 1.01, 1.03, 0.84, 1.15, 0.79, 1.24, 1.09, 0.77, 0.9, 1.1],
         touch: { press: 0.11, lift: 56, bounce: 11, spin: 0.58, arc: 24 },
         noun: '水果',
-        cover: '果篮',
+        cover: '野餐盒',
         coverAtlas: 'basket',
         coverSize: 142,
         atlas: 'produce',
@@ -69,6 +71,7 @@ export const themes = {
     },
     workshop: {
         name: '机巧工坊',
+        sizes: [1.18, 1.05, 1.12, 0.79, 0.91, 1.13, 1.01, 0.89, 0.84, 0.88, 1.25, 1.09],
         touch: { press: 0.047, lift: 26, bounce: 3, spin: 0.18, arc: 9 },
         noun: '零件',
         cover: '机巧箱',
@@ -101,6 +104,7 @@ export const themes = {
     },
     lantern: {
         name: '万家灯火',
+        sizes: [1.14, 0.87, 1.17, 0.97, 1.09, 1.13, 0.81, 0.9, 1.24, 0.92, 1.08, 0.96],
         touch: { press: 0.09, lift: 60, bounce: 8, spin: 0.48, arc: 34 },
         noun: '年货',
         cover: '锦囊',
@@ -130,6 +134,39 @@ export const themes = {
         target: 2,
         tool: 'hint',
         reward: '提示'
+    },
+    meadow: {
+        name: '萌爪森林',
+        sizes: [0.94, 1.02, 1.18, 1.16, 1.09, 0.97, 0.9, 0.81, 1.01, 0.85, 1.24, 0.91],
+        touch: { press: 0.14, lift: 51, bounce: 14, spin: 0.25, arc: 28 },
+        noun: '玩偶',
+        cover: '爪印袋',
+        coverAtlas: 'pawBag',
+        coverSize: 145,
+        atlas: 'pals',
+        hall: 'grove',
+        table: 'picnic',
+        items: [
+            '猫猫',
+            '狗狗',
+            '熊猫',
+            '牛牛',
+            '老虎',
+            '狐狸',
+            '白兔',
+            '小黄鸭',
+            '企鹅',
+            '松鼠',
+            '小象',
+            '猫头鹰'
+        ],
+        units: ['只', '只', '只'],
+        samples: [1, 0, 4],
+        pitch: [1.04, 0.97, 0.91, 0.95, 1.01, 1.09, 1.14, 1.12, 1.06, 1.17, 0.86, 0.93],
+        task: '炸出袋中玩偶',
+        target: 6,
+        tool: 'undo',
+        reward: '撤回'
     }
 };
 

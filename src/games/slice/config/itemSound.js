@@ -1,5 +1,45 @@
 import { timing } from './itemTiming.js';
+import { meadowCues, meadowItems } from './meadowSound.js';
 import { lanternCues, lanternTaps, lanternImpacts, lanternMaterials } from './lanternSound.js';
+
+// 大厅换景的滑入声、经过屏幕中线的材质声和底座落定的短音。
+export const slideSounds = {
+    orchard: {
+        lead: ['sweep', 1.16, 0.22],
+        events: [
+            [0.19, 'fruitDrops', 1.16, 0.34],
+            [0.4, 'fruitPop', 1.08, 0.32]
+        ]
+    },
+    jade: {
+        lead: ['drift', 1.16, 0.29],
+        events: [
+            [0.18, 'pod', 1.12, 0.27],
+            [0.41, 'select', 1.08, 0.32]
+        ]
+    },
+    workshop: {
+        lead: ['steamJet', 1.21, 0.16],
+        events: [
+            [0.16, 'toolRatchet', 1.16, 0.27],
+            [0.4, 'toolLock', 0.98, 0.37]
+        ]
+    },
+    lantern: {
+        lead: ['paper', 0.96, 0.22],
+        events: [
+            [0.18, 'springString', 1.03, 0.32],
+            [0.39, 'spark', 1.14, 0.23]
+        ]
+    },
+    meadow: {
+        lead: ['meadowLeaf', 1.08, 0.26],
+        events: [
+            [0.2, 'meadowPaw', 1.12, 0.32],
+            [0.4, 'meadowBounce', 1.05, 0.31]
+        ]
+    }
+};
 
 const cues = {
     deal: { volume: 0.48 },
@@ -434,6 +474,7 @@ export const itemSounds = {
     jade: itemProfile(jadeCues, jadeItems),
     orchard: itemProfile(orchardCues, orchardItems),
     workshop: itemProfile(workshopCues, workshopItems),
+    meadow: itemProfile({ ...itemCues, ...meadowCues }, meadowItems),
     lantern: {
         cues: { ...cues, ...lanternCues },
         materials: lanternMaterials,

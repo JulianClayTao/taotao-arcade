@@ -8,19 +8,12 @@ const advice = [
     '适度游戏益脑，沉迷游戏伤身。',
     '合理安排时间，享受健康生活。'
 ];
-const badgeX = 300;
-const badgeY = 34;
-const badgeWidth = 30;
 const welcomeBadgeX = 78;
 const noticeHeight = 135;
 const noticeBottom = 92;
 const detailsHeight = 344;
 
-export function ageBadgeAt(x, y) {
-    return Math.abs(x - badgeX) <= 26 && Math.abs(y - badgeY) <= 30;
-}
-
-export function drawAgeBadge(ctx, image, x = badgeX, y = badgeY, width = badgeWidth) {
+function drawAgeBadge(ctx, image, x, y, width) {
     const height = width * (183 / 144);
     ctx.drawImage(image, x - width / 2, y - height / 2, width, height);
 }

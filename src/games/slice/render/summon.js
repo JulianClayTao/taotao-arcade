@@ -2,6 +2,7 @@ import { drawProduce } from './fruitBook.js';
 import { drawSpirit } from './jadeWings.js';
 import { glint } from './motifBurst.js';
 import { blastPalettes } from './themeBurst.js';
+import { leadPal } from './meadowMagic.js';
 import { drawEmblem } from './deviceEmblem.js';
 import { medals, skills } from '../config/skills.js';
 import { line, oval, finish, gradient } from '../../../utils/canvas.js';
@@ -12,6 +13,7 @@ const lanternIcons = [0, 2, 7, 4, 3, 5];
 
 export function icon(ctx, art, skill, x, y, size, time = 0) {
     const { form, kinds } = skill;
+    if (art.theme === 'meadow') return drawProduce(ctx, art.produce, leadPal(skill), x, y, size);
     if (art.theme === 'lantern') {
         let kind = lanternIcons[form];
         if (skill.secret || !kinds.includes(kind)) kind = kinds[2];

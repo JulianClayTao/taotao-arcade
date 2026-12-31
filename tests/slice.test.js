@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { blastArea } from '../src/games/slice/utils/pile.js';
-import { animate, createTurn } from '../src/games/slice/render/turn.js';
+import { distance, blastArea } from '../src/games/slice/utils/pile.js';
+import { animate, createTurn, drawFlights, launchFlight } from '../src/games/slice/render/turn.js';
 import {
     hint,
     setup,
@@ -12,8 +12,8 @@ import {
     freeSlots,
     previewBlast
 } from '../src/games/slice/utils/board.js';
-import { levels, kindCount } from '../src/games/slice/config/levels.js';
-import { measure, positions, platePoint } from '../src/games/slice/render/layout.js';
+import { levels, maxStack, kindCount } from '../src/games/slice/config/levels.js';
+import { measure, positions, trayPoint, platePoint } from '../src/games/slice/render/layout.js';
 import { fruitItem, createProduce } from '../src/games/slice/render/produce.js';
 import { drawOrchard } from '../src/games/slice/render/fruitScene.js';
 
@@ -60,7 +60,7 @@ function verify(board) {
     const columns = new Map();
     for (const { x, y, z } of board.tiles) {
         assert.ok(Number.isInteger(x) && Number.isInteger(y) && Number.isInteger(z));
-        assert.ok(x * x + y * y <= 11 && z >= 0 && z <= 4);
+        assert.ok(x * x + y * y <= 11 && z >= 0 && z < maxStack);
         const key = x + 7 * y;
         if (!columns.has(key)) columns.set(key, []);
         columns.get(key).push(z);
@@ -181,7 +181,7 @@ test('挑战关每局重排，十二种物件都按三件成组，三个道具�
     }
 });
 
-test('挑战关开局明面有两组三件、九对和一件单品，中层比表面和底层更难辨认', () => {
+test('挑战关起手有四组可消，六个包裹分散在堆顶，深层只留一个包裹', () => {
     for (let seed = 1; seed <= 100; seed++) {
         const board = setup(1, seeded(seed));
         const surface = new Set(exposed(board));
@@ -189,13 +189,15 @@ test('挑战关开局明面有两组三件、九对和一件单品，中层比�
         for (const t of surface) {
             if (!t.hidden) open[t.kind]++;
         }
-        assert.deepEqual(open.sort(), [1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3]);
-        const buried = board.tiles.filter((t) => !surface.has(t));
-        const middle = buried.filter((t) => t.z > 0);
-        const bottom = buried.filter((t) => t.z === 0);
-        const blind = (tiles) => tiles.filter((t) => t.hidden === 2).length / tiles.length;
-        assert.ok(blind(middle) > blind(bottom));
-        assert.ok(blind(middle) > blind([...surface]));
+        assert.deepEqual(open.sort(), [2, 2, 2, 2, 2, 2, 2, 2, 3, 4, 4, 4]);
+        const sealed = board.tiles.filter((tile) => tile.hidden);
+        const shown = sealed.filter((tile) => surface.has(tile));
+        assert.equal(sealed.length, 7);
+        assert.equal(shown.length, 6);
+        assert.ok(shown.every((tile) => tile.z >= 3));
+        for (const tile of shown) {
+            assert.ok(shown.every((other) => tile === other || distance(tile, other) >= 2));
+        }
         verify(board);
     }
 });
@@ -240,7 +242,7 @@ test('空中短暂露出物件，约半秒后重新密封并可按落点拿回',
         if (type === 'glimpse') cues++;
     };
     let frame;
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < 130; i++) {
         frame = animate(turn, layout, 0.016, onEmit);
         const p = frame.poses.get(id);
         if (frame.memory && p.flip === 1) {
@@ -337,6 +339,76 @@ test('首波同时揭出两件可接力的物件，第二波不会把排队的�
     verify(after);
 });
 
+test('交错连点时同类相邻，后面的物件连续让位，收取记录保留原顺序', () => {
+    const layout = measure(view, 0, 1);
+    const board = { level: 1, tiles: [], tray: [tile(1, 0), tile(2, 1), tile(3, 2)] };
+    const flights = [];
+    function add(item) {
+        launchFlight(flights, item, board.tray, layout);
+        board.tray.push(item);
+    }
+
+    function frame(dt) {
+        const poses = positions(board, layout);
+        drawFlights(flights, poses, layout, dt, () => {});
+        return poses;
+    }
+
+    add(tile(4, 0));
+    assert.equal(frame(0).get(2).x, trayPoint(1).x);
+    const moving = frame(0.1);
+    assert.ok(moving.get(2).x > trayPoint(1).x && moving.get(2).x < trayPoint(2).x);
+    add(tile(5, 1));
+    assert.ok(Math.abs(frame(0).get(3).x - moving.get(3).x) < 1e-8);
+    const settled = frame(0.6);
+    for (const [i, id] of [1, 4, 2, 5, 3].entries()) {
+        assert.equal(settled.get(id).x, trayPoint(i).x);
+    }
+    assert.deepEqual(
+        board.tray.map((item) => item.id),
+        [1, 2, 3, 4, 5]
+    );
+    board.tray.pop();
+    assert.equal(frame(0).get(3).x, trayPoint(3).x);
+});
+
+test('远处物件飞行更久，连点不抢先落槽，第三件等回弹结束再聚拢', () => {
+    const layout = measure(view, 0, 1, 'orchard');
+    const near = tile(1, 0, -1, 3);
+    const far = tile(2, 0, -1, -3);
+    const single = [];
+    launchFlight(single, near, [], layout);
+    const flights = [];
+    launchFlight(flights, far, [], layout);
+    assert.ok(single[0].duration >= 0.42);
+    assert.ok(flights[0].duration > single[0].duration + 0.05);
+    assert.ok(flights[0].duration <= 0.52);
+
+    const board = { level: 1, tiles: [], tray: [far] };
+    const landed = [];
+    const draw = (dt) => {
+        const poses = positions(board, layout);
+        drawFlights(flights, poses, layout, dt, (type, pose) => {
+            if (type === 'land') landed.push(pose.tile.id);
+        });
+    };
+    draw(0.025);
+    launchFlight(flights, near, board.tray, layout);
+    board.tray.push(near);
+    assert.equal(flights.length, 2);
+    const remaining = flights[0].duration - flights[0].age;
+    const turn = createTurn(board, {}, flights);
+    assert.equal(turn.age, -remaining);
+    draw(0.31);
+    assert.deepEqual(landed, []);
+    draw(0.09);
+    draw(0);
+    assert.deepEqual(landed, [far.id, near.id]);
+    draw(0.14);
+    assert.equal(flights.length, 0);
+    assert.equal(landed.length, 2);
+});
+
 test('连爆分开撞击、奖励和开封的时机，暂停不重复触发，落稳后才接下一波', () => {
     const layout = measure(view, 0, 0, 'jade');
     let board = setup(0, seeded());
@@ -358,10 +430,18 @@ test('连爆分开撞击、奖励和开封的时机，暂停不重复触发，�
             assert.equal(events.length, count);
         }
     }
-    assert.ok(done && time > 3.7 && time < 4);
+    // 0.42 秒首次聚拢、两次 0.35 秒接力，另含三次定格与散落。
+    assert.ok(done && time >= 4.75 && time < 4.8);
     const times = (name) =>
         events.filter((event) => event.type === name).map((event) => event.time);
+    const contacts = times('contact');
     const impacts = times('impact');
+    assert.equal(contacts.length, 3);
+    assert.ok(contacts[0] >= 0.42 && contacts[0] < 0.437);
+    for (const [i, at] of contacts.entries()) {
+        assert.ok(Math.abs(impacts[i] - at - 0.08) < 0.017);
+        if (i > 0) assert.ok(Math.abs(at - contacts[i - 1] - 1.56) < 0.017);
+    }
     const rewards = times('reward');
     assert.equal(impacts.length, 3);
     assert.equal(rewards.length, 2);
@@ -369,7 +449,7 @@ test('连爆分开撞击、奖励和开封的时机，暂停不重复触发，�
         const delay = reward - impacts[i + 1];
         assert.ok(delay > 0.12 && delay < 0.18);
     }
-    assert.ok(times('flip')[0] > impacts[0] + 0.25);
+    assert.ok(times('flip')[0] > impacts[0] + 0.2);
     assert.ok(times('drop')[0] > times('flip')[0]);
 });
 
@@ -437,6 +517,22 @@ test('无离屏画布时完全遮挡不会穿透，上层轮廓外能点到错�
     assert.equal(offset(169, 280), under);
     assert.equal(offset(168, 300), above);
     assert.equal(offset(175, 300), under);
+});
+
+test('无法读取像素时，野餐盒倾斜后仍能点到上沿露出的菠萝', (t) => {
+    const pineapple = tile(1, 7);
+    const picnic = tile(2, 3, 0, 0, 1, 2);
+    const board = { level: 1, tiles: [picnic, pineapple], tray: [] };
+    const layout = measure(view, 0, board.level);
+    const pose = { x: 150, y: 300, scale: 1, rz: 0 };
+    const poses = new Map([
+        [pineapple.id, { ...pose, tile: pineapple, z: 0 }],
+        [picnic.id, { ...pose, tile: picnic, z: 30, rz: Math.PI / 2 }]
+    ]);
+    const pick = drawPile(t, board, layout, poses);
+    assert.equal(pick(150, 300), picnic);
+    assert.equal(pick(169, 300), picnic);
+    assert.equal(pick(158, 286), pineapple);
 });
 
 test('抽出下层银杏引爆时，已经可见的竹子不会参与连消', () => {
@@ -564,16 +660,16 @@ test('两关均可按提示走完，每步快照只移除成套的三件，不�
     for (const [level, config] of levels.entries()) {
         let board = setup(level, seeded(53 + level));
         const total = board.tiles.length;
-        assert.equal(total, level ? 129 : 27);
+        assert.equal(total, level ? 180 : 27);
         assert.equal(config.time, level ? 300 : null);
         assert.equal(new Set(board.tiles.map((tile) => tile.kind)).size, level ? 12 : 6);
         assert.equal(exposed(board).length, level ? 37 : 21);
         const top = exposed(board);
-        assert.equal(top.filter((item) => item.hidden === 2).length, level ? 7 : 4);
-        assert.equal(top.filter((item) => item.hidden === 1).length, level ? 5 : 3);
+        assert.equal(top.filter((item) => item.hidden === 2).length, level ? 6 : 4);
+        assert.equal(top.filter((item) => item.hidden === 1).length, level ? 0 : 3);
         const visible = Array(kindCount).fill(0);
         top.filter((item) => !item.hidden).forEach((item) => visible[item.kind]++);
-        assert.ok(visible.filter((n) => n >= 3).length >= (level ? 2 : 1));
+        assert.ok(visible.filter((n) => n >= 3).length >= (level ? 4 : 1));
         verify(board);
         let status = 'play';
         let chains = 0;

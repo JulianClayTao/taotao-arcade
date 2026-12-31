@@ -24,6 +24,31 @@ test('旧版图鉴和成就归入果园，切换后各主题保留自己的进�
     assert.deepEqual(seenItems(saved, 'workshop'), [6]);
 });
 
+test('四主题存档升级后森林单独起步，原有图鉴和组合技不串档', () => {
+    const previous = {
+        seen: [1, 4],
+        collections: {
+            orchard: { best: 2, wins: 0 },
+            jade: { best: 3, wins: 1, seen: [0, 2, 5] },
+            workshop: { best: 1, wins: 0, seen: [7] },
+            lantern: { best: 2, wins: 0, seen: [0, 4, 10] }
+        },
+        recipes: { lantern: [{ id: 127, form: 3 }] }
+    };
+    const stats = readRecords(previous);
+    assert.deepEqual(stats.collections.meadow, { best: 0, wins: 0, seen: [] });
+    assert.deepEqual(stats.recipes.meadow, []);
+    seenItems(stats, 'meadow').push(0, 5, 11);
+    updateBest(stats, 'meadow', 2);
+    const saved = readRecords(JSON.parse(JSON.stringify(stats)));
+    assert.deepEqual(saved.collections.meadow, { best: 2, wins: 0, seen: [0, 5, 11] });
+    for (const [key, value] of Object.entries(previous.collections)) {
+        assert.deepEqual(saved.collections[key], value);
+    }
+    assert.deepEqual(saved.seen, previous.seen);
+    assert.deepEqual(saved.recipes.lantern, previous.recipes.lantern);
+});
+
 test('挑战结束只为当前主题记录通关，在同一本机榜展示新旧战绩', () => {
     const old = { date: '6/1', percent: 60, score: 500, best: 2 };
     const stats = readRecords({ runs: [old] });

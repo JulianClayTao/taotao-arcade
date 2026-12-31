@@ -1,5 +1,7 @@
-import { center } from './layout.js';
+import { center, fillSurface } from './layout.js';
+import { miniature } from './miniature.js';
 import { themes } from '../config/themes.js';
+import { yearThemes } from '../utils/newYear.js';
 import { seenItems } from '../utils/records.js';
 import { shelves, shelfLabel, drawCabinet, shelfProgress } from './collectionShelf.js';
 import { box, line, oval, label, gradient } from '../../../utils/canvas.js';
@@ -12,9 +14,20 @@ const panels = {
     achieve: { title: '我的成就', height: 434, draw: achievements },
     settings: { title: '游戏设置', height: 346, draw: settings }
 };
+const festivalPanel = { ...panels.achieve, height: 516 };
+
+function panelFor(state) {
+    if (state.panel === 'achieve' && (state.year?.badges.length || state.year?.witness)) {
+        return festivalPanel;
+    }
+    return panels[state.panel];
+}
+
 const closeX = 332;
 const closeY = 35;
-const soundY = 105;
+const soundY = 90;
+const musicY = 143;
+const ageY = 305;
 const replayX = 278;
 const replayY = 420;
 
@@ -39,7 +52,7 @@ export function bookCenter(layout, kind) {
 }
 
 export function bookAt(state, layout, x, y) {
-    const panel = panels[state.panel];
+    const panel = panelFor(state);
     if (!panel) return null;
     const top = (layout.height - panel.height) / 2;
     const localY = y - top;
@@ -58,8 +71,14 @@ export function bookAt(state, layout, x, y) {
                 return 'listen' + pos.kind;
         }
     }
+    if (panel === festivalPanel && Math.abs(x - center) < 148 && Math.abs(localY - 462) < 34) {
+        return 'souvenir';
+    }
     if (state.panel !== 'settings') return null;
-    if (Math.abs(x - center) <= 147 && Math.abs(localY - soundY) <= 29) return 'sound';
+    if (Math.abs(x - center) > 147) return null;
+    if (Math.abs(localY - soundY) <= 22) return 'sound';
+    if (Math.abs(localY - musicY) <= 22) return 'music';
+    if (Math.abs(localY - ageY) <= 22) return 'age';
     return null;
 }
 
@@ -186,10 +205,10 @@ function personalStats(ctx, { stats, theme }, art) {
         label(ctx, name, x, 115, 13, '#fffdf5');
     });
 
-    label(ctx, '主题图鉴', center, 155, 15, ink, 900);
+    label(ctx, '主题图鉴', center, 144, 15, ink, 900);
     Object.keys(themes).forEach((key, i) => {
         const x = 51 + (i % 2) * 157;
-        const y = 181 + Math.floor(i / 2) * 38;
+        const y = 168 + Math.floor(i / 2) * 31;
         const count = seenItems(stats, key).length;
         const total = themes[key].items.length;
         label(ctx, themes[key].name, x + 28, y, 14, ink);
@@ -227,7 +246,7 @@ function personalStats(ctx, { stats, theme }, art) {
     label(ctx, '仅保存在本机 · 展示第二关最佳五局', center, 468, 13, muted);
 }
 
-function achievements(ctx, { stats, theme }, art) {
+function achievements(ctx, { stats, theme, year }, art) {
     const style = themeStyles[theme];
     const { ink, shade, paper, trim, badges, rim, shadow } = style;
     const { noun, items } = themes[theme];
@@ -258,36 +277,57 @@ function achievements(ctx, { stats, theme }, art) {
         if (done) box(ctx, 269, y - 13, 60, 26, 13, rim);
         label(ctx, done ? '已达成' : value + ' / ' + target, 299, y, 13, done ? '#fffcea' : shadow);
     });
+    if (!year?.badges.length && !year?.witness) return;
+    box(ctx, 47, 429, 296, 66, 16, gradient(ctx, 429, 495, '#4b2240', '#1d1329'), '#f3bd64', 1.6);
+    const badge = year.witness ? '跨年见证者' : '新年第一嘭';
+    label(ctx, badge, 101, 450, 15, '#ffe4a2', 900);
+    label(ctx, '纪念章 ' + year.badges.length + ' / 5', 101, 474, 12, '#fff3e4');
+    for (const [i, key] of yearThemes.entries()) {
+        ctx.save();
+        if (!year.badges.includes(key)) ctx.globalAlpha = 0.25;
+        miniature(ctx, art.brand, i, 172 + 33 * i, 461, 39);
+        ctx.restore();
+    }
+    line(ctx, [322, 457, 327, 462, 322, 467], '#ffe4a2', 2);
+}
+
+function audioSwitch(ctx, y, title, enabled, { ink, paper, trim, rim }) {
+    box(ctx, 48, y - 22, 294, 44, 15, paper, trim);
+    label(ctx, title, 105, y, 16, ink);
+    label(ctx, enabled ? '已开启' : '已关闭', 239, y, 13, enabled ? ink : muted);
+    box(ctx, 271, y - 14, 56, 28, 14, enabled ? rim : '#9ba79b');
+    oval(ctx, enabled ? 313 : 285, y, 11, 11, '#fffbe8');
 }
 
 function settings(ctx, state) {
-    const enabled = !state.muted;
-    const { ink, paper, trim, rim } = themeStyles[state.theme];
-    box(ctx, 48, soundY - 29, 294, 58, 16, paper, trim);
-    label(ctx, '游戏音效', 105, soundY, 16, ink);
-    label(ctx, enabled ? '已开启' : '已关闭', 239, soundY, 13, enabled ? ink : muted);
-    box(ctx, 271, soundY - 15, 56, 30, 15, enabled ? rim : '#9ba79b');
-    oval(ctx, enabled ? 312 : 286, soundY, 12, 12, '#fffbe8');
-    label(ctx, '怎么玩', center, 171, 17, ink, 900);
+    const style = themeStyles[state.theme];
+    const { ink, trim, rim } = style;
+    audioSwitch(ctx, soundY, '游戏音效', !state.muted, style);
+    audioSwitch(ctx, musicY, '背景音乐', !state.musicMuted, style);
+    label(ctx, '怎么玩', center, 187, 17, ink, 900);
     const tips = [
         '点选相同' + themes[state.theme].noun + '，集齐三个就会引爆',
         '按住第三个看范围，松手引爆，滑开取消',
         '七格装满即失败，第二关限时五分钟'
     ];
     tips.forEach((tip, i) => {
-        const y = 210 + 39 * i;
+        const y = 213 + 26 * i;
         oval(ctx, 70, y, 11, 11, rim);
         label(ctx, i + 1, 70, y, 13, '#fff');
         label(ctx, tip, 94 + tip.length * 7, y, 14, ink, 600);
     });
+
+    line(ctx, [58, ageY - 24, 332, ageY - 24], trim, 1);
+    label(ctx, '适龄说明', center - 6, ageY, 15, ink, 700);
+    line(ctx, [231, ageY - 4, 235, ageY, 231, ageY + 4], rim, 2);
 }
 
 export function drawBook(ctx, state, layout, art) {
-    const panel = panels[state.panel];
+    const panel = panelFor(state);
     if (!panel) return;
     ctx.save();
     ctx.fillStyle = '#102e2bb3';
-    ctx.fillRect(0, 0, 390, layout.height);
+    fillSurface(ctx, layout);
     ctx.translate(0, (layout.height - panel.height) / 2);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';

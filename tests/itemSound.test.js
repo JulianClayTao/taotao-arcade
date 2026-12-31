@@ -37,9 +37,9 @@ function listen(theme) {
     };
 }
 
-test('果园、工坊与玉境的消除动作分别有独立续声，暂停、换物件或退出不补响', () => {
+test('果园、工坊、玉境和森林的消除动作分别有独立续声，暂停、换物件或退出不补响', () => {
     const signatures = new Set();
-    for (const theme of ['orchard', 'workshop', 'jade']) {
+    for (const theme of ['orchard', 'workshop', 'jade', 'meadow']) {
         const { play, advance, stop } = listen(theme);
         for (const kind of themes[theme].items.keys()) {
             play('hit', 1, kind);
@@ -52,10 +52,12 @@ test('果园、工坊与玉境的消除动作分别有独立续声，暂停、�
             signatures.add(JSON.stringify(timeline));
             assert.deepEqual(advance(1), []);
 
+            const expected = timeline.map(([, path]) => path);
+            if (theme === 'meadow') expected.push(play('pop', 0, kind)[0].path);
             play('slam', 2, kind);
             assert.deepEqual(
                 advance(0.56).map(({ path }) => path),
-                timeline.map(([, path]) => path)
+                expected
             );
             play('hit', 1, kind);
             play('select', 0, (kind + 1) % 12);
@@ -65,7 +67,7 @@ test('果园、工坊与玉境的消除动作分别有独立续声，暂停、�
             assert.deepEqual(advance(1), []);
         }
     }
-    assert.equal(signatures.size, 36);
+    assert.equal(signatures.size, 48);
 });
 
 // 抛开音量、调速和播放次序，仍需能从音源组合辨认同主题的各个物件。
@@ -242,7 +244,7 @@ test('金羊灯快速三连仍有完整的敲击反馈，第二、三下不会�
     }
 });
 
-for (const theme of ['orchard', 'workshop']) {
+for (const theme of ['orchard', 'workshop', 'meadow']) {
     test(themes[theme].name + '的六组技能按动画起势、命中、收尾，仅响应本主题', () => {
         const { play } = listen(theme);
         const impacts = new Set();
@@ -269,3 +271,59 @@ for (const theme of ['orchard', 'workshop']) {
         }
     });
 }
+
+test('森林按下和盲选只响材质，三消不重复叫，自动连消轻声回应', () => {
+    const clips = new Set();
+    createJadeAudio((path) => clips.add(path), 'meadow');
+    for (const path of clips) {
+        if (path.startsWith('assets/meadow')) assertDecay(path, 0.1, 0.075);
+    }
+    const { play, advance, stop } = listen('meadow');
+    const calls = {
+        猫猫: 'tapKitten',
+        狗狗: 'tapPuppy',
+        熊猫: 'tapPanda',
+        牛牛: 'tapCalf',
+        老虎: 'tapCub',
+        狐狸: 'tapFox',
+        白兔: 'tapBunny',
+        小黄鸭: 'tapDuck',
+        企鹅: 'tapPenguin',
+        松鼠: 'tapSquirrel',
+        小象: 'tapElephant',
+        猫头鹰: 'tapOwl'
+    };
+    for (const kind of themes.meadow.items.keys()) {
+        stop();
+        for (const cue of ['press', 'blind', 'bump', 'flip']) {
+            const tags = play(cue, 1, kind);
+            assert.ok(tags.length > 0);
+            assert.ok(tags.every(({ path }) => path.startsWith('assets/meadow')));
+        }
+        const name = themes.meadow.items[kind];
+        const [voice, contact] = play('select', 0, kind);
+        assert.equal(voice.path, 'assets/' + calls[name] + '.wav', name);
+        assert.ok(contact.volume < voice.volume * 0.1);
+        const [second] = play('select', 1, kind);
+        const [third] = play('select', 2, kind);
+        assert.ok(third.rate / second.rate > second.rate / voice.rate);
+
+        const impact = play('hit', 1, kind);
+        assert.deepEqual(advance(0.05), []);
+        const echoes = advance(0.12);
+        assert.equal(echoes.length, 1);
+        assert.ok([...impact, ...echoes].every(({ path }) => path.startsWith('assets/meadow')));
+        const chain = play('slam', 2, kind);
+        const onset = [...chain, ...advance(0.17)];
+        assert.ok(onset.every(({ path }) => path.startsWith('assets/meadow')));
+        const [reply] = advance(0.02);
+        assert.equal(reply.path, voice.path);
+        assert.ok(reply.volume < voice.volume);
+        assert.deepEqual(advance(1), []);
+
+        play('slam', 2, kind);
+        advance(0.17);
+        play('select', 0, (kind + 1) % themes.meadow.items.length);
+        assert.deepEqual(advance(1), []);
+    }
+});

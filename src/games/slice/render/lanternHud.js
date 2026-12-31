@@ -1,12 +1,10 @@
-import { tools, toolX, center, trayPoint } from './layout.js';
+import { tools, toolX, center, trayStep, trayPoint } from './layout.js';
 import { gild } from './summon.js';
 import { alloy } from './vessel.js';
 import { capacity } from '../utils/board.js';
-import { themes } from '../config/themes.js';
 import { box, line, oval, label, finish, gradient } from '../../../utils/canvas.js';
 import { drawLogo } from '../services/themeImages.js';
 
-export const lanternMeterY = 58;
 const gold = '#ffd77a';
 const pearl = '#fff6c2';
 const shadow = '#351509';
@@ -46,29 +44,26 @@ export function goldButton(ctx, x, y, radius) {
 }
 
 function header(ctx, state, logo) {
-    drawLogo(ctx, logo, 57, 21, 100);
-    if (!state.practice) {
-        cloudTrim(ctx, 48, 19, 0.76);
-        gild(ctx, themes.lantern.name, 20, 21, shadow);
-    }
-    goldButton(ctx, 366, 21, 16.5);
+    drawLogo(ctx, logo, state.practice ? 56 : 69, 21, state.practice ? 94 : 122);
+    goldButton(ctx, 366, 22, 16.5);
+    const board = state.turn?.board || state.board;
+    box(ctx, 265, 8, 72, 28, 14, '#4f1111eb', gold, 1.3);
     if (state.practice) {
+        const count = board.tiles.length + board.tray.length;
+        label(ctx, '剩 ' + count + ' 件', 301, 22, 13, pearl, 800);
         for (const sign of [-1, 1]) line(ctx, [361, 21 - 5 * sign, 371, 21 + 5 * sign], gold, 2.6);
         return;
     }
     const shine = gradient(ctx, 13, 28, pearl, '#f7ac3d');
     for (const x of [360.2, 367.4]) box(ctx, x, 14.5, 4.2, 13, 1.6, shine, shadow, 0.4);
-    const board = state.turn?.board || state.board;
-    const count = board.tiles.length + board.tray.length;
-    gild(ctx, '第' + (board.level + 1) + '关', 13, 14.5, shadow, 312);
-    label(ctx, '剩 ' + count + ' 件', 312, 31, 12, pearl, 700);
+    gild(ctx, '第' + (board.level + 1) + '关', 22, 16, shadow, 301);
 }
 
-function clock(ctx, { left }) {
+function clock(ctx, { left }, layout) {
     const seconds = Math.max(0, Math.ceil(left));
     const urgent = left !== null && seconds <= 10;
     ctx.save();
-    ctx.translate(center, lanternMeterY);
+    ctx.translate(center, layout.clockY);
     const fill = urgent ? '#9b1914' : '#0c1728ee';
     box(ctx, -48, -13, 96, 26, 13, fill, gold, 1.35);
     if (left === null) {
@@ -76,7 +71,7 @@ function clock(ctx, { left }) {
     } else {
         const min = String(Math.floor(seconds / 60)).padStart(2, '0');
         const sec = String(seconds % 60).padStart(2, '0');
-        label(ctx, min + ':' + sec, 10, -0.1, 18.5, pearl, 800);
+        label(ctx, min + ':' + sec, 10, 0.6, 18.5, pearl, 800);
         oval(ctx, -28.5, 0, 8, 8, null, gold, 1.8);
         line(ctx, [-28.5, -4.7, -28.5, 0, -24.7, 2.1], pearl, 1.55);
     }
@@ -85,8 +80,7 @@ function clock(ctx, { left }) {
 
 function slots(ctx, y) {
     const first = trayPoint(0).x;
-    const step = trayPoint(1).x - first;
-    const width = step * capacity + 18;
+    const width = trayStep * capacity + 18;
     ctx.save();
     ctx.translate(center, y);
     const edge = alloy(ctx, width / 2, 'gold');
@@ -122,16 +116,16 @@ function slots(ctx, y) {
     const bevel = gradient(ctx, -24, 24, '#ffe1a6', '#ee9336');
     bevel.addColorStop(0.6, '#895129');
     for (let i = 0; i < capacity; i++) {
-        const left = first + step * (i - 0.5) - center + 1.4;
-        box(ctx, left, -24, step - 2.8, 48, 9.3, surface, bevel, 1.3);
-        box(ctx, left + 1.8, -22, step - 6.4, 44, 7.6, null, '#ffc26932', 0.87);
+        const left = first + trayStep * (i - 0.5) - center + 1.4;
+        box(ctx, left, -24, trayStep - 2.8, 48, 9.3, surface, bevel, 1.3);
+        box(ctx, left + 1.8, -22, trayStep - 6.4, 44, 7.6, null, '#ffc26932', 0.87);
     }
     ctx.restore();
 }
 
 export function drawLanternHud(ctx, state, layout, logo, icons, names) {
     header(ctx, state, logo);
-    clock(ctx, state);
+    clock(ctx, state, layout);
     slots(ctx, layout.trayY);
     if (state.practice) return;
     for (const [i, name] of tools.entries()) {

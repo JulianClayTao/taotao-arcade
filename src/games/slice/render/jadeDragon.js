@@ -33,37 +33,84 @@ function roundPath(path) {
     return result;
 }
 
+function normalized(x, y, z) {
+    const length = Math.hypot(x, y, z) || 1;
+    return { x: x / length, y: y / length, z: z / length };
+}
+
+function cross(a, b) {
+    return normalized(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x);
+}
+
+function linear(value) {
+    const channel = (value & 255) / 255;
+    if (channel <= 0.04045) return channel / 12.92;
+    return ((channel + 0.055) / 1.055) ** 2.4;
+}
+
+// 累加相邻三角形的面积法线，保留原来玉雕接缝的光泽。
+function normals(coords, indices) {
+    const result = new Float32Array(coords.length);
+    for (let i = 0; i < indices.length; i += 3) {
+        const a = indices[i] * 3;
+        const b = indices[i + 1] * 3;
+        const c = indices[i + 2] * 3;
+        const x = coords[c] - coords[b];
+        const y = coords[c + 1] - coords[b + 1];
+        const z = coords[c + 2] - coords[b + 2];
+        const u = coords[a] - coords[b];
+        const v = coords[a + 1] - coords[b + 1];
+        const w = coords[a + 2] - coords[b + 2];
+        for (let j = i; j < i + 3; j++) {
+            const k = indices[j] * 3;
+            result[k] += y * w - z * v;
+            result[k + 1] += z * u - x * w;
+            result[k + 2] += x * v - y * u;
+        }
+    }
+    for (let i = 0; i < result.length; i += 3) {
+        const length = Math.hypot(result[i], result[i + 1], result[i + 2]) || 1;
+        result[i] /= length;
+        result[i + 1] /= length;
+        result[i + 2] /= length;
+    }
+    return result;
+}
+
 // 把角、眉骨、爪、鬃毛等按部位合并，每个可动部位只有一次绘制。
-function sculpture(THREE) {
+function sculpture() {
     const coords = [];
     const colors = [];
     const index = [];
-    const tint = new THREE.Color();
-    const tangent = new THREE.Vector3();
-    const side = new THREE.Vector3();
-    const up = new THREE.Vector3();
+    let red, green, blue;
+
+    function tint(color) {
+        red = linear(color >> 16);
+        green = linear(color >> 8);
+        blue = linear(color);
+    }
 
     function vertex(x, y, z) {
         coords.push(x, y, z);
-        colors.push(tint.r, tint.g, tint.b);
+        colors.push(red, green, blue);
     }
 
     // 从前一截面平移法线，防止胡须或鹿角拐弯时截面突然翻转。
     function sweep(color, controls, sides = 7, rounded = true) {
+        let up;
         const path = rounded ? roundPath(controls) : controls;
-        tint.setHex(color);
+        tint(color);
         for (let i = 0; i < path.length; i++) {
             const [x, y, z, r, ink, flat = 1] = path[i];
-            if (ink !== undefined) tint.setHex(ink);
+            if (ink !== undefined) tint(ink);
             const a = path[Math.max(0, i - 1)];
             const b = path[Math.min(path.length - 1, i + 1)];
-            tangent.set(b[0] - a[0], b[1] - a[1], b[2] - a[2]).normalize();
+            const tangent = normalized(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
             if (i === 0) {
-                up.set(0, 0, 1);
-                if (Math.abs(tangent.z) > 0.9) up.set(0, 1, 0);
+                up = Math.abs(tangent.z) > 0.9 ? { x: 0, y: 1, z: 0 } : { x: 0, y: 0, z: 1 };
             }
-            side.crossVectors(up, tangent).normalize();
-            up.crossVectors(tangent, side);
+            const side = cross(up, tangent);
+            up = cross(tangent, side);
             const row = coords.length / 3;
             if (i) bridge(index, row - sides - 1, row, sides);
             for (let j = 0; j <= sides; j++) {
@@ -80,7 +127,7 @@ function sculpture(THREE) {
     }
 
     function oval(color, x, y, z, rx, ry, rz, angle = 0) {
-        tint.setHex(color);
+        tint(color);
         const cos = Math.cos(angle);
         const sin = Math.sin(angle);
         const sides = 12;
@@ -98,21 +145,22 @@ function sculpture(THREE) {
         }
     }
 
-    function mesh(material) {
-        const geometry = new THREE.BufferGeometry();
-        geometry.setIndex(index);
-        geometry.setAttribute('position', new THREE.Float32BufferAttribute(coords, 3));
-        geometry.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
-        geometry.computeVertexNormals();
-        return new THREE.Mesh(geometry, material);
+    function mesh() {
+        const positions = new Float32Array(coords);
+        return {
+            positions,
+            normals: normals(positions, index),
+            colors: new Float32Array(colors),
+            indices: new Uint16Array(index)
+        };
     }
 
     return { oval, sweep, mesh, vertexCount: () => coords.length / 3 };
 }
 
 // 龙首局部坐标中，鼻尖朝 -Y，背脊朝 +Z。
-function sculptHead(THREE, material) {
-    const { sweep, oval, mesh } = sculpture(THREE);
+export function sculptHead() {
+    const { sweep, oval, mesh } = sculpture();
     oval(deep, 0, 1, -1, 19, 20, 15);
     oval(jade, 0, 0, 3, 17, 18, 14);
     oval(0x24ae90, 0, -17, 4, 10.5, 17, 8);
@@ -202,11 +250,11 @@ function sculptHead(THREE, material) {
             [d * 27, -7, 13, 0, gold]
         ]);
     }
-    return mesh(material);
+    return mesh();
 }
 
-function sculptJaw(THREE, material) {
-    const { oval, sweep, mesh } = sculpture(THREE);
+export function sculptJaw() {
+    const { oval, sweep, mesh } = sculpture();
     oval(gold, 0, -13, 0, 10.7, 16, 4.3);
     oval(0x610a22, 0, -14, 2, 9.5, 14, 3);
     oval(0xf74331, 0, -16, 4, 6, 10, 2);
@@ -221,11 +269,11 @@ function sculptJaw(THREE, material) {
             [d * 10, -11, -21, 0]
         ]);
     }
-    return mesh(material);
+    return mesh();
 }
 
-function sculptWhisker(THREE, material) {
-    const { sweep, mesh } = sculpture(THREE);
+export function sculptWhisker() {
+    const { sweep, mesh } = sculpture();
     sweep(gold, [
         [0, 0, 0, 2.1],
         [10, -5, 3, 1.7, ivory],
@@ -241,91 +289,11 @@ function sculptWhisker(THREE, material) {
         [59, 50, 9, 0.45, ivory],
         [54, 50, 8, 0]
     ]);
-    return mesh(material);
+    return mesh();
 }
 
-// 每个顶点按脊柱坐标读取相邻两段的切线，鳞片、背鳍和尾羽共用同一副骨架。
-const bodyVertex = `
-    uniform vec3 spine[40];
-    uniform float clock;
-    attribute float skin;
-    varying vec3 shade;
-    varying vec3 surface;
-    varying vec3 local;
-    varying float scales;
-
-    void main() {
-        float segment = clamp(position.y * 39.0 / 520.0, 0.0, 39.0);
-        int i = min(int(segment), 38);
-        float t = segment - float(i);
-        vec3 a = spine[i];
-        vec3 b = spine[i + 1];
-        vec3 forward = mix(b - spine[max(i - 1, 0)], spine[min(i + 2, 39)] - a, t);
-        if (dot(forward.xy, forward.xy) < 0.0001) forward = vec3(0., 1., 0.);
-        forward = normalize(forward);
-        vec3 side = normalize(vec3(forward.y, -forward.x, 0.));
-        vec3 up = cross(side, forward);
-        float curl = sin(position.y * 0.036 - clock * 7.8);
-        float roll = 0.38 + 0.43 * curl;
-        vec3 x = side * cos(roll) - up * sin(roll);
-        vec3 z = up * cos(roll) + side * sin(roll);
-        vec3 anchor = mix(a, b, t);
-        anchor += side * smoothstep(290., 520., position.y) * curl * 11.;
-        vec3 p = anchor + x * position.x + z * position.z;
-        surface = mat3(normalMatrix) * mat3(x, forward, z) * normal;
-        shade = color;
-        local = position;
-        scales = skin;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.);
-    }
-`;
-
-const bodyFragment = `
-    uniform float clock;
-    uniform float power;
-    uniform float golden;
-    varying vec3 shade;
-    varying vec3 surface;
-    varying vec3 local;
-    varying float scales;
-
-    void main() {
-        vec3 n = normalize(surface);
-        vec3 ink = shade;
-        float light = 0.;
-        if (scales > 0.5) {
-            // 双行交错的鱼鳞，使用弧形边界和切线高光。
-            vec2 grid = vec2(atan(local.x, local.z) * 1.90986, local.y * 0.086);
-            float left = abs(fract(grid.x) - 0.5);
-            float right = 0.5 - left;
-            float row = fract(grid.y * 0.5) * 2.0;
-            float a = fract((row + left * left * 2.5) * 0.5) * 2.;
-            float b = fract((row + 1. + right * right * 2.5) * 0.5) * 2.;
-            float u = min(a, b);
-            float edge = 1. - smoothstep(0.04, 0.19, u);
-            float arc = cos(grid.x * 3.14159);
-            vec3 tint = mix(vec3(0.001,0.043,0.048),vec3(0.008,0.51,0.34), u * 0.65 + arc * 0.11);
-            tint *= 1. - smoothstep(0.73, 1.16, u) * 0.72;
-            float gilt = smoothstep(0.3, 0.88, sin(grid.x * 1.57 + 0.9));
-            ink = mix(tint, mix(vec3(.07,.85,.72),vec3(1.,.67,.21),gilt), edge);
-            light = edge * (0.26 + 0.54 * power);
-        }
-        vec3 lamp = normalize(vec3(-0.46, 0.57, 0.82));
-        float diffuse = 0.56 + max(dot(n, lamp), 0.) * 0.96;
-        float gloss = pow(max(0.,dot(n,normalize(lamp + vec3(0.,0.,1.)))), 25.);
-        float rim = pow(1. - abs(n.z), 3.);
-        float pulse = pow(0.5 + 0.5 * cos(local.y * 0.042 - clock * 13.), 7.);
-        vec3 rgb = ink * (diffuse + light + 0.7 * pulse * power);
-        rgb += vec3(0.53, 1., 0.91) * (gloss * 0.37 + rim * 0.38);
-        float luma = dot(rgb, vec3(0.35,0.56,0.09));
-        vec3 amber = vec3(luma*2.75, luma*1.26, 0.085*luma) + max(0., luma-0.4);
-        gl_FragColor = vec4(mix(rgb, amber, golden), 1.);
-        #include <colorspace_fragment>
-    }
-`;
-
-function sculptBody(THREE, uniforms) {
-    const { sweep, mesh, vertexCount } = sculpture(THREE);
+export function sculptBody() {
+    const { sweep, mesh, vertexCount } = sculpture();
     const rings = [];
     for (let i = 0; i <= 78; i++) {
         const t = i / 78;
@@ -360,17 +328,9 @@ function sculptBody(THREE, uniforms) {
             [12 * i, 520 - 6 * Math.abs(i), 6 - i * i, 0, white]
         ]);
     }
-    const material = new THREE.ShaderMaterial({
-        uniforms,
-        vertexShader: bodyVertex,
-        fragmentShader: bodyFragment,
-        vertexColors: true
-    });
-    const body = mesh(material);
-    const skin = new Float32Array(vertexCount());
-    skin.fill(1, 0, skinVertices);
-    body.geometry.setAttribute('skin', new THREE.BufferAttribute(skin, 1));
-    body.frustumCulled = false;
+    const body = mesh();
+    body.skin = new Float32Array(vertexCount());
+    body.skin.fill(1, 0, skinVertices);
     return body;
 }
 
@@ -378,8 +338,8 @@ function radius(t) {
     return 14.8 * (1 - t ** 2.2) + 0.3;
 }
 
-function sculptPaw(THREE, material) {
-    const { sweep, mesh } = sculpture(THREE);
+export function sculptPaw() {
+    const { sweep, mesh } = sculpture();
     sweep(deep, [
         [6, 0, 0, 4],
         [15, 0, 2, 6, jade],
@@ -411,88 +371,5 @@ function sculptPaw(THREE, material) {
             6
         );
     }
-    return mesh(material);
-}
-
-export function createDragon(THREE) {
-    const group = new THREE.Group();
-    const spine = Array.from({ length: 40 }, () => new THREE.Vector3());
-    const uniforms = {
-        spine: { value: spine },
-        clock: { value: 0 },
-        power: { value: 0 },
-        golden: { value: 0 }
-    };
-    const body = sculptBody(THREE, uniforms);
-    const material = new THREE.MeshPhongMaterial({
-        vertexColors: true,
-        specular: 0xabbf9d,
-        shininess: 32,
-        emissive: jade
-    });
-    const head = sculptHead(THREE, material);
-    const jaw = sculptJaw(THREE, material);
-    jaw.position.set(0, -9, -6);
-    head.add(jaw);
-    const whisker = sculptWhisker(THREE, material);
-    const paw = sculptPaw(THREE, material);
-    const whiskers = [whisker, whisker.clone()];
-    const paws = [paw, paw.clone(), paw.clone(), paw.clone()];
-    for (let i = 0; i < 2; i++) {
-        const d = i ? -1 : 1;
-        whiskers[i].position.set(9 * d, -30, 7);
-        whiskers[i].scale.x = d;
-        head.add(whiskers[i]);
-        paws[i].scale.x = d;
-        paws[i + 2].scale.set(0.8 * d, 0.8, 0.8);
-    }
-    group.add(body, head, ...paws);
-
-    function update(points, time, power, golden = false) {
-        if (!points || points.length !== spine.length) return;
-        for (let i = 0; i < spine.length; i++) spine[i].copy(points[i]);
-        uniforms.clock.value = time;
-        uniforms.power.value = power;
-        uniforms.golden.value = golden ? 1 : 0;
-        material.emissive.set(golden ? 0xff7505 : jade);
-        material.emissiveIntensity = golden ? 0.37 : 0.03 + 0.14 * power;
-
-        head.position.copy(spine[0]);
-        head.position.z += 6;
-        const angle = heading(spine, 0);
-        const pitch = -0.47 - 0.36 * power - 0.11 * Math.sin(time * 8);
-        head.rotation.set(pitch, Math.sin(time * 5) * 0.15, angle, 'ZXY');
-        jaw.rotation.x = 0.11 + 0.66 * power + 0.14 * Math.sin(time * 12);
-        for (const [i, hair] of whiskers.entries()) {
-            hair.rotation.z = Math.sin(time * 8 + i) * 0.31;
-            hair.rotation.x = Math.sin(time * 6 + i * 2) * 0.53;
-        }
-        for (const [i, claw] of paws.entries()) {
-            const k = i < 2 ? 5 : 21;
-            const d = i % 2 ? -1 : 1;
-            const reach = Math.sin(time * 8 + 2 * i);
-            claw.position.copy(spine[k]);
-            claw.rotation.set(
-                0.24 * reach,
-                0,
-                heading(spine, k) + d * (0.17 + 0.51 * reach),
-                'ZXY'
-            );
-        }
-    }
-
-    function dispose() {
-        group.removeFromParent();
-        body.material.dispose();
-        material.dispose();
-        for (const part of [body, head, jaw, whisker, paw]) part.geometry.dispose();
-    }
-
-    return { group, update, dispose };
-}
-
-function heading(spine, k) {
-    const a = spine[k];
-    const b = spine[k + 1];
-    return Math.atan2(a.x - b.x, b.y - a.y);
+    return mesh();
 }

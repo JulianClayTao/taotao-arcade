@@ -7,9 +7,9 @@ import { createJadeAudio } from '../src/games/slice/utils/jadeAudio.js';
 
 test('果园按不同花色计数，连爆逐组计入，切换主题与回退不污染原进度', () => {
     const board = setup(1, () => 0);
-    const first = resolve(board, 123);
-    const second = resolve(first.board, 105);
-    const third = resolve(second.board, 15);
+    const first = resolve(board, 142);
+    const second = resolve(first.board, 144);
+    const third = resolve(second.board, 145);
     let mission = advance('orchard', newMission(), second);
     assert.equal(progress('orchard', mission), 0);
     mission = advance('orchard', mission, third);
@@ -29,7 +29,7 @@ test('果园按不同花色计数，连爆逐组计入，切换主题与回退�
 test('工坊只计入实际闪过又反扣的牌，重复选择同一编号不会叠加', () => {
     let board = setup(1, () => 0);
     let mission = newMission();
-    for (const id of [123, 105, 104, 35, 117, 118, 9, 98, 101, 120, 44, 126, 97, 99]) {
+    for (const id of [149, 179, 177, 163, 145, 144, 142]) {
         const result = resolve(board, id);
         board = result.board;
         mission = advance('workshop', mission, result);
@@ -42,6 +42,22 @@ test('工坊只计入实际闪过又反扣的牌，重复选择同一编号不�
     assert.equal(progress('workshop', advance('workshop', complete, take)), 2);
     const shuffled = { ...mission, marked: new Set() };
     assert.equal(progress('workshop', advance('workshop', shuffled, take)), 1);
+});
+
+test('萌爪森林只统计被炸开爪印袋的玩偶，连爆与重复开袋按编号去重', () => {
+    const mission = newMission();
+    const tile = { id: 16, hidden: 2 };
+    const blind = { steps: [{ tile, pair: [], flipped: [] }] };
+    const click = advance('meadow', mission, blind);
+    assert.equal(progress('meadow', click), 0);
+
+    const burst = {
+        steps: [{ tile, pair: [1, 2], glimpse: 9, flipped: [3, 4] }, { flipped: [4, 5, 6] }]
+    };
+    const collected = advance('meadow', click, burst);
+    assert.deepEqual([...collected.picked], [3, 4, 5, 6]);
+    assert.equal(progress('meadow', advance('meadow', collected, burst)), 4);
+    assert.equal(progress('meadow', click), 0);
 });
 
 test('切换主题释放旧音效并按花色调整音高，通用声音保持同一实例', (t) => {

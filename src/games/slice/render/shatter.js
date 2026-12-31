@@ -1,6 +1,7 @@
 import { center } from './layout.js';
 import { glint, drawMotif, motifLife } from './motifBurst.js';
 import { blastPalettes } from './themeBurst.js';
+import { paw } from './meadowBurst.js';
 import { lanternBursts, drawLanternBurst } from './lanternBurst.js';
 import { line, finish } from '../../../utils/canvas.js';
 
@@ -116,6 +117,18 @@ function pulse(ctx, event) {
         finish(ctx, null, accent, 1.4);
         if (touch) glint(ctx, 0, side * r, 4, 7, '#ffffe9');
     }
+    ctx.restore();
+}
+
+function pawTap(ctx, event) {
+    const t = event.age / event.life;
+    const size = 0.81 + 0.49 * Math.sin(Math.PI * t);
+    ctx.save();
+    ctx.globalAlpha = (1 - t) ** 1.5;
+    ctx.translate(16, -16 - 28 * t);
+    ctx.rotate(0.31);
+    ctx.scale(size, size);
+    paw(ctx, '#ff987e');
     ctx.restore();
 }
 
@@ -549,7 +562,7 @@ function burst(type, x, y, kind, power, glazes, delay = 0) {
     let life = duration;
     if (motif) {
         count = Math.floor(22 * power);
-        pieces = Math.floor(7 * power);
+        if (glazes !== blastPalettes.meadow) pieces = Math.floor(7 * power);
         duration = 0.34;
         life = motifLife;
     } else if (impact) {
@@ -692,6 +705,7 @@ export function createShatter(theme = 'jade') {
         }
         if (event.motif && lantern) event.life = lantern.life;
         if (type === 'select' && lantern?.tap) event.tap = lantern.tap;
+        if (type === 'select' && theme === 'meadow') event.tap = pawTap;
         events.push(event);
         if (events.length > 32) events.splice(0, events.length - 32);
         return event;

@@ -1,20 +1,34 @@
 import { gild } from './summon.js';
-import { ageBadgeAt, drawAgeBadge, drawAgeNotice } from './ageNotice.js';
+import { drawAgeNotice } from './ageNotice.js';
 import { drawBook, drawProduce } from './fruitBook.js';
+import { miniature } from './miniature.js';
+import { titleAt, drawYearHint, drawYearTitle } from './yearTitle.js';
 import { cloudTrim, goldButton } from './lanternHud.js';
+import { glint } from './motifBurst.js';
 import { themes } from '../config/themes.js';
+import { yearTitle, yearThemes as themeKeys } from '../utils/newYear.js';
 import { recordDay } from '../utils/records.js';
 import { box, line, oval, label, gradient } from '../../../utils/canvas.js';
 import { themeStyles } from '../config/themeStyles.js';
 import { drawLogo } from '../services/themeImages.js';
 
-const tabs = ['book', 'stats', 'achieve'];
-const captions = ['图鉴', '个人战绩', '成就'];
-const lanternBadges = [0, 7, 5];
-const themeKeys = Object.keys(themes);
-const switchY = 0.677;
-const activeWidth = 114;
-const shareX = 220;
+const names = ['果园', '玉境', '工坊', '灯火', '森林'];
+const tabs = ['book', 'skills', 'stats', 'achieve'];
+const captions = ['图鉴', '组合技', '个人战绩', '成就'];
+const headerY = 34;
+const settingsX = 358;
+const stageX = (i) => 195 + (i - 2) * 74;
+const tabX = (i) => 195 + (i - 1.5) * 88;
+
+function rows(h) {
+    return {
+        arrows: h * 0.382,
+        title: h * 0.547,
+        shelf: h * 0.657,
+        start: h * 0.797,
+        footer: h * 0.908
+    };
+}
 
 // 微信原生按钮按屏幕逻辑像素定位，不能再乘画布像素比。
 export function clubButtonStyle({ left, top, scale, theme }) {
@@ -22,8 +36,8 @@ export function clubButtonStyle({ left, top, scale, theme }) {
     const lantern = theme === 'lantern';
     const height = Math.round(32 * scale);
     return {
-        left: Math.round(left + (shareX - 112) * scale),
-        top: Math.round(top + 18 * scale),
+        left: Math.round(left + 108 * scale),
+        top: Math.round(top + headerY * scale - height / 2),
         width: Math.round(64 * scale),
         height,
         lineHeight: height,
@@ -37,21 +51,31 @@ export function clubButtonStyle({ left, top, scale, theme }) {
     };
 }
 
-export function lobbyAt(x, y, h, parkedTheme, canShare) {
-    if (canShare && Math.abs(x - shareX) < 46 && Math.abs(y - 34) < 23) return 'share';
-    if (ageBadgeAt(x, y)) return 'age';
-    if (Math.hypot(x - 356, y - 34) < 28) return 'settings';
-    const dx = Math.abs(x - 195);
-    if (Math.abs(y - h * switchY) < 24 && dx < 174) {
-        if (parkedTheme) return 'restore';
-        if (dx > activeWidth / 2) return x < 195 ? 'prev' : 'next';
+export function lobbyAt(x, y, h, parkedTheme) {
+    // 齿轮保持小巧，手指可点击的范围比图标多留一圈。
+    if (Math.hypot(x - settingsX, y - headerY) <= 25) return 'settings';
+    const title = titleAt(x, y, h);
+    if (title) return title;
+    const { arrows, shelf, start, footer } = rows(h);
+    if (!parkedTheme && Math.abs(y - arrows) < 26) {
+        if (Math.abs(x - 25) < 23) return 'prev';
+        if (Math.abs(x - 365) < 23) return 'next';
     }
-    if (Math.abs(y - h * 0.767) < 33 && Math.abs(x - 195) < 142) return 'start';
-    if (Math.abs(y - h * 0.841) < 16 && Math.abs(x - 195) < 103) return 'skills';
-    for (let i = 0; i < 3; i++) {
-        if (Math.abs(x - 195 - (i - 1) * 117) < 48 && Math.abs(y - h * 0.923) < 45) return tabs[i];
+    if (y >= shelf - 0.058 * h && y < shelf + 0.07 * h) {
+        if (parkedTheme && Math.abs(x - 195) < 162) return 'restore';
+        if (!parkedTheme) {
+            for (let i = 0; i < themeKeys.length; i++) {
+                if (Math.abs(x - stageX(i)) < 37) return themeKeys[i];
+            }
+        }
     }
-    if (y > h * 0.215 && y < h * 0.635) return 'pop';
+    if (Math.abs(y - start) < 35 && Math.abs(x - 195) < 142) return 'start';
+    if (y > footer - 30 && y < footer + 44) {
+        for (let i = 0; i < tabs.length; i++) {
+            if (Math.abs(x - tabX(i)) < 44) return tabs[i];
+        }
+    }
+    if (y > h * 0.205 && y < h * 0.597) return 'pop';
     return null;
 }
 
@@ -60,37 +84,126 @@ export function nextTheme(theme, direction) {
     return themeKeys[(index + direction + themeKeys.length) % themeKeys.length];
 }
 
-// 相邻主题直接显示名称，轻点与左右滑动使用同一套顺序。
-function switcher(ctx, theme, y, parkedTheme) {
-    const { ink, rim, paper, shade } = themeStyles[theme];
-    const lantern = theme === 'lantern';
-    const sideInk = lantern ? '#ffdf9d' : ink;
+export function themeDirection(from, to) {
+    const distance = themeKeys.indexOf(to) - themeKeys.indexOf(from);
+    if (Math.abs(distance) === themeKeys.length - 1) return -Math.sign(distance);
+    return Math.sign(distance);
+}
+
+function arrow(ctx, x, y, sign, style, lantern, pressed) {
     ctx.save();
-    ctx.translate(195, y);
-    ctx.shadowBlur = 7;
-    ctx.shadowOffsetY = 3;
-    ctx.shadowColor = '#331a0f77';
-    const rail = lantern ? '#121c28f0' : gradient(ctx, -17, 17, paper, shade);
-    box(ctx, -174, -17, 348, 34, 17, rail, lantern ? '#cd8b3e' : '#fffdf1', 1.5);
+    ctx.translate(x, y);
+    ctx.scale(sign, 1);
+    if (pressed) ctx.scale(0.9, 0.9);
+    ctx.shadowColor = '#33190469';
+    ctx.shadowBlur = 4;
+    ctx.shadowOffsetY = 2;
+    if (lantern) goldButton(ctx, 0, 0, 16);
+    else oval(ctx, 0, 0, 16, 16, gradient(ctx, -16, 16, style.paper, style.shade), '#fffbe4', 1.4);
     ctx.shadowColor = 'transparent';
+    line(ctx, [-2, -6, 3.5, 0, -2, 6], lantern ? '#ffdd90' : style.ink, 3.8);
+    ctx.restore();
+}
+
+function switcher(ctx, state, art, h, time, press, arrival) {
+    const { theme, parkedTheme, stats } = state;
+    const { arrows, title, shelf } = rows(h);
+    const style = themeStyles[theme];
+    const lantern = theme === 'lantern';
+    const text = lantern ? '#fff0bd' : style.ink;
+    const record = stats.collections[theme];
+    const best = record.wins ? 100 : (record.peak ?? 0);
+    ctx.save();
+    ctx.shadowColor = lantern ? '#240c11' : style.paper;
+    ctx.shadowBlur = 5;
+    if (lantern) gild(ctx, themes[theme].name, title, 26, '#32100b');
+    else label(ctx, themes[theme].name, 195, title, 26, text, 900);
+    label(ctx, '最佳进度 ' + best + '%', 195, title + 0.035 * h, 14, text, 800);
+    ctx.restore();
     if (parkedTheme) {
-        label(ctx, '继续' + themes[parkedTheme].name + ' · 第二关', 0, 0, 17, ink, 800);
-        line(ctx, [155, -5, 160, 0, 155, 5], rim, 2.8);
-        ctx.restore();
+        box(ctx, 33, shelf - 22, 324, 44, 22, style.paper, style.trim, 1.5);
+        label(ctx, '继续' + themes[parkedTheme].name + ' · 第二关', 195, shelf, 17, style.ink, 800);
+        line(ctx, [331, shelf - 5, 336, shelf, 331, shelf + 5], style.rim, 2.8);
         return;
     }
-    for (const direction of [-1, 1]) {
-        const x = 155 * direction;
-        const title = themes[nextTheme(theme, direction)].name;
-        line(ctx, [x, -5, x + 5 * direction, 0, x, 5], lantern ? sideInk : rim, 2.8);
-        label(ctx, title, 104 * direction, 0.3, 16, sideInk, 800);
+    arrow(ctx, 25, arrows, -1, style, lantern, press === 'prev');
+    arrow(ctx, 365, arrows, 1, style, lantern, press === 'next');
+    const caption = shelf + 0.058 * h;
+    const scale = Math.min(1, h / 754);
+    const pulse = Math.sin(time * 2.6);
+    for (const [i, key] of themeKeys.entries()) {
+        const x = stageX(i);
+        const active = key === theme;
+        const down = key === press;
+        const lift = active ? 1.5 + pulse * 1.4 + arrival * 5 : 0;
+        const size = (active ? 84 : 73) * scale * (down ? 0.9 : 1);
+        const base = shelf + 30 * scale;
+        ctx.save();
+        ctx.shadowColor = '#32160888';
+        ctx.shadowBlur = 7;
+        oval(ctx, x, base, 26 * scale, 4, '#1e140e58');
+        if (active) {
+            ctx.shadowColor = '#ffad02';
+            ctx.shadowBlur = 10 + 2 * pulse;
+            oval(ctx, x, base - 2, 33 * scale, 6, '#ffbf32cb', '#fff6a6', 1.8);
+            box(
+                ctx,
+                x - 26,
+                caption - 10.5,
+                52,
+                21,
+                10.5,
+                gradient(ctx, caption - 10, caption + 10, style.rim, style.ink),
+                '#ffe79a',
+                1.3
+            );
+        }
+        ctx.shadowColor = 'transparent';
+        miniature(ctx, art.brand, i, x, base - size * 0.43 - lift, size);
+        if (active) {
+            const shine = Math.max(0, Math.cos(time * 3.6)) ** 5 * 4 + arrival * 6;
+            if (shine > 0.1) {
+                ctx.shadowColor = '#ffd345';
+                ctx.shadowBlur = 5;
+                glint(
+                    ctx,
+                    x + size * 0.27,
+                    base - size * 0.64 - lift,
+                    shine,
+                    shine * 1.35,
+                    '#fffce3'
+                );
+            }
+        }
+        ctx.shadowBlur = 4;
+        ctx.shadowColor = lantern || active ? '#210c09' : style.paper;
+        label(ctx, names[i], x, caption, 15.2, active ? '#fffce4' : text, 900);
+        ctx.restore();
     }
-    const fill = gradient(ctx, -21, 21, rim, ink);
-    box(ctx, -activeWidth / 2, -21, activeWidth, 42, 21, fill, '#fff0b8', 2);
-    box(ctx, -54, -18, 108, 36, 18, null, '#ffffff40');
-    if (lantern) gild(ctx, themes[theme].name, 0, 21, ink, 0);
-    else label(ctx, themes[theme].name, 0, 0, 20, '#fffde8', 900);
-    ctx.restore();
+}
+
+function toolbar(ctx, state, art, h, press) {
+    const style = themeStyles[state.theme];
+    const lantern = state.theme === 'lantern';
+    const text = lantern ? '#ffedb6' : style.ink;
+    const { footer } = rows(h);
+    const size = Math.min(47, h * 0.064);
+    for (const [i, id] of tabs.entries()) {
+        const x = tabX(i);
+        ctx.save();
+        ctx.shadowColor = '#40210658';
+        ctx.shadowOffsetY = 2;
+        ctx.shadowBlur = 3;
+        miniature(ctx, art.brand, i + 5, x, footer, size * (id === press ? 0.88 : 1));
+        if (i === 0 && state.theme !== 'orchard') {
+            oval(ctx, x + 6, footer - 2, 9, 9, style.paper, style.trim, 1);
+            drawProduce(ctx, art.produce, themes[state.theme].samples[1], x + 6, footer - 2, 18);
+        }
+        ctx.shadowColor = lantern ? '#120814' : style.paper;
+        ctx.shadowOffsetY = 0;
+        label(ctx, captions[i], x, footer + h * 0.043, 15, text, 800);
+        ctx.restore();
+    }
 }
 
 function button(ctx, y, pulse, style, lantern, title, compact = false) {
@@ -118,56 +231,23 @@ function button(ctx, y, pulse, style, lantern, title, compact = false) {
     ctx.restore();
 }
 
-function shareButton(ctx, { ink, paper, shade }, lantern) {
+function settings(ctx, style, lantern, pressed) {
+    const color = lantern ? '#ffebbb' : style.ink;
     ctx.save();
-    ctx.translate(shareX, 34);
-    ctx.shadowColor = '#4418074f';
-    ctx.shadowBlur = 5;
-    ctx.shadowOffsetY = 2;
-    const fill = gradient(ctx, -16, 16, paper, shade);
-    const color = lantern ? '#ffe29d' : ink;
-    box(
-        ctx,
-        -40,
-        -16,
-        80,
-        32,
-        16,
-        lantern ? '#581825eb' : fill,
-        lantern ? '#efb455' : '#fffeed',
-        1.4
-    );
-    ctx.shadowColor = 'transparent';
-    ctx.beginPath();
-    ctx.moveTo(-28, 7);
-    ctx.quadraticCurveTo(-27, -4, -18, -4);
-    ctx.lineTo(-18, -9);
-    ctx.lineTo(-8, -1);
-    ctx.lineTo(-18, 7);
-    ctx.lineTo(-18, 2);
-    ctx.quadraticCurveTo(-24, 2, -28, 7);
-    ctx.fillStyle = color;
-    ctx.fill();
-    label(ctx, '分享', 12, 0, 15, color, 800);
-    ctx.restore();
-}
-
-function settings(ctx, { ink, paper, shade }, lantern) {
-    ctx.save();
-    ctx.translate(356, 34);
-    ctx.shadowColor = '#914a217d';
-    ctx.shadowOffsetY = 2;
-    ctx.shadowBlur = 4;
-    if (lantern) goldButton(ctx, 0, 0, 21);
-    else oval(ctx, 0, 0, 21, 21, gradient(ctx, -20, 20, paper, shade), '#fffeed', 1.6);
-    ctx.shadowColor = 'transparent';
-    const gear = lantern ? '#ffe093' : ink;
+    ctx.translate(settingsX, headerY);
+    if (pressed) {
+        ctx.rotate(Math.PI / 12);
+        ctx.scale(0.9, 0.9);
+    }
+    // 透出场景底色，齿轮中心留空，浅色天空和深色灯市上都可辨认。
+    const fill = lantern ? '#30162080' : style.paper + '8c';
+    oval(ctx, 0, 0, 16, 16, fill, '#fffde980', 1);
+    ctx.globalAlpha *= 0.82;
     for (let i = 0; i < 8; i++) {
         ctx.rotate(Math.PI / 4);
-        box(ctx, -2.5, -12.5, 5, 7, 1.4, gear);
+        box(ctx, -1.9, -10.2, 3.8, 4, 1, color);
     }
-    oval(ctx, 0, 0, 10, 10, gear);
-    oval(ctx, 0, 0, 4.3, 4.3, lantern ? '#142228' : shade);
+    oval(ctx, 0, 0, 5.6, 5.6, null, color, 4.6);
     ctx.restore();
 }
 
@@ -180,7 +260,7 @@ export function drawWelcome(ctx, layout, art, time, details) {
     button(ctx, h - 48, Math.sin(time * 2.35), style, layout.lantern, text, true);
 }
 
-export function drawLobby(ctx, state, layout, art, time, alpha = 1) {
+export function drawLobby(ctx, state, layout, art, time, alpha = 1, press, arrival = 0) {
     const h = layout.height;
     const lantern = state.theme === 'lantern';
     const style = themeStyles[state.theme];
@@ -189,67 +269,48 @@ export function drawLobby(ctx, state, layout, art, time, alpha = 1) {
     ctx.globalAlpha = alpha;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    if (state.canShare) shareButton(ctx, style, lantern);
-    settings(ctx, style, lantern);
-    drawAgeBadge(ctx, art.rating);
-    if (lantern) goldButton(ctx, 32, 33, 21);
-    else oval(ctx, 32, 33, 19, 19, rim, '#fffcdd', 2);
-    drawProduce(ctx, art.produce, themes[state.theme].samples[1], 32, 33, 30);
+    settings(ctx, style, lantern, press === 'settings');
+    if (lantern) goldButton(ctx, 32, headerY, 21);
+    else oval(ctx, 32, headerY, 19, 19, rim, '#fffcdd', 2);
+    drawProduce(ctx, art.produce, themes[state.theme].samples[1], 32, headerY, 30);
     ctx.shadowColor = lantern ? '#210b0a' : paper;
     ctx.shadowBlur = 5;
-    label(ctx, '云游客', 79, 34, 14, lantern ? '#ffe4ad' : ink, 800);
-    // 标题限制在顶部适龄标识与日期之间，避免主题装饰遮住标识下沿。
-    const dateY = h * 0.196;
-    const titleTop = 61;
-    const titleBottom = dateY - 14;
-    const titleWidth = Math.min(278, (titleBottom - titleTop) * 3.2);
-    drawLogo(ctx, art.logo, 195, (titleTop + titleBottom) / 2, titleWidth);
-    const date = new Date();
-    const dateTitle = '今日挑战  ·  ' + (date.getMonth() + 1) + '月' + date.getDate() + '日';
-    const progress = state.stats.day === recordDay(date) ? state.stats.todayBest : 0;
-    const title = progress ? '今日最佳进度  ·  ' + progress + '%' : dateTitle;
-    if (lantern) {
-        cloudTrim(ctx, 79, dateY);
-        gild(ctx, title, dateY, 15, '#160d1a');
-    } else label(ctx, title, 195, dateY, 16.5, ink, 900);
-    switcher(ctx, state.theme, h * switchY, state.parkedTheme);
-    const start = state.parkedTheme ? '果园临时挑战' : '开始挑战';
-    button(ctx, h * 0.767, Math.sin(time * 2.35), style, lantern, start);
-    box(ctx, 102, h * 0.841 - 13, 186, 26, 13, ink + 'ed', '#ffeba7', 1.3);
-    label(ctx, '组合技图谱  ·  亲手试招  ›', 195, h * 0.841, 14, '#fff3bd', 900);
-    for (let i = 0; i < 3; i++) {
-        const x = 195 + (i - 1) * 117;
-        if (lantern) {
-            const y = h * 0.914;
-            goldButton(ctx, x, y, 22.3);
-            drawProduce(ctx, art.produce, lanternBadges[i], x, y, 35);
-            gild(ctx, captions[i], y + 35, 16, '#190d15', x);
-            continue;
-        }
-        const s = 54;
+    const titleTag = yearTitle(state.year);
+    const gold = state.year?.badges.length === themeKeys.length;
+    if (gold) {
         ctx.save();
-        ctx.shadowColor = 'transparent';
-        ctx.drawImage(
-            art.brand,
-            418 * i,
-            0,
-            418,
-            448,
-            x - s / 2,
-            h * 0.914 - s * 0.54,
-            s,
-            s * 1.07
-        );
-        // 原图鉴封面自带橙子，其他主题在相同位置嵌入各自的徽章。
-        if (i === 0 && state.theme !== 'orchard') {
-            const badgeX = x + 7;
-            const badgeY = h * 0.914 - 3;
-            oval(ctx, badgeX, badgeY, 12, 12, paper, '#ffda69', 1.4);
-            drawProduce(ctx, art.produce, themes[state.theme].samples[1], badgeX, badgeY, 23);
-        }
+        ctx.shadowColor = '#ff9400';
+        ctx.shadowBlur = 7;
+        oval(ctx, 32, headerY, 21, 21, null, '#b76016', 4);
+        oval(ctx, 32, headerY, 21, 21, null, '#ffe189', 2);
+        glint(ctx, 47, headerY - 14, 4, 7, '#fff5c2');
         ctx.restore();
-        label(ctx, captions[i], x, h * 0.914 + 35, 15, ink, 900);
     }
+    if (titleTag) {
+        ctx.save();
+        ctx.shadowBlur = 0;
+        box(ctx, 50, headerY - 10, 57, 20, 8, '#431c28ed', '#ffdd84', 1);
+        label(ctx, titleTag, 78.5, headerY, 10.5, '#ffedb2', 900);
+        ctx.restore();
+    } else label(ctx, '云游客', 79, headerY, 14, lantern ? '#ffe4ad' : ink, 800);
+    drawYearTitle(ctx, art.logo, h, time, state.knock);
+    if (!drawYearHint(ctx, state, h, time)) {
+        const dateY = h * 0.185;
+        const date = new Date();
+        const dateTitle = '今日挑战  ·  ' + (date.getMonth() + 1) + '月' + date.getDate() + '日';
+        const progress = state.stats.day === recordDay(date) ? state.stats.todayBest : 0;
+        const title = progress ? '今日最佳进度  ·  ' + progress + '%' : dateTitle;
+        if (lantern) {
+            cloudTrim(ctx, 79, dateY);
+            gild(ctx, title, dateY, 15, '#160d1a');
+        } else label(ctx, title, 195, dateY, 16.5, ink, 900);
+    }
+    ctx.shadowColor = 'transparent';
+    switcher(ctx, state, art, h, time, press, arrival);
+    const start = state.parkedTheme ? '果园临时挑战' : '开始挑战';
+    const pulse = press === 'start' ? -3 : Math.sin(time * 2.35);
+    button(ctx, rows(h).start, pulse, style, lantern, start);
+    toolbar(ctx, state, art, h, press);
     ctx.restore();
     if (state.panel) drawBook(ctx, state, layout, art);
 }

@@ -67,6 +67,7 @@ async function launch(t, code, theme, options = {}) {
     const drawn = new Map();
     const main = canvas(labels);
     const requests = [];
+    const musicRequests = [];
     const ready = new Set(['assets']);
     const resources = new Set();
     const invalid = [];
@@ -75,7 +76,7 @@ async function launch(t, code, theme, options = {}) {
     // 图片和音效须在分包就绪后读取。记录异常路径，避免被游戏本身的容错逻辑吞掉。
     function access(path) {
         const file = path.split('/').pop();
-        if (!file.endsWith('.wav')) {
+        if (!file.endsWith('.wav') && !file.endsWith('.mp3')) {
             const root = path.split('/')[0];
             if (!ready.has(root) || !Object.values(imagePaths).includes(path)) invalid.push(path);
             resources.add(path);
@@ -89,6 +90,7 @@ async function launch(t, code, theme, options = {}) {
 
     t.after(() => assert.deepEqual(invalid, []));
     main.getContext().drawImage = (asset, ...args) => {
+        if (asset.getContext) options.blit?.(asset);
         if (asset.path) drawn.set(asset.path, args);
     };
     if (theme) {
@@ -116,6 +118,7 @@ async function launch(t, code, theme, options = {}) {
                 access(this.src);
             },
             stop() {},
+            pause() {},
             destroy() {}
         }),
         getSystemInfoSync: () => ({ windowWidth: view.width, windowHeight: view.height }),
@@ -125,7 +128,8 @@ async function launch(t, code, theme, options = {}) {
     if (theme) wx.createOffscreenCanvas = options.offscreen ?? (() => canvas([]));
     if (!options.noPackages) {
         wx.loadSubpackage = ({ name, success, fail }) => {
-            requests.push(name);
+            if (name === 'music') musicRequests.push(name);
+            else requests.push(name);
             queueMicrotask(() => {
                 if (!packages[name] || options.offline) return fail();
                 ready.add(name);
@@ -211,9 +215,13 @@ async function launch(t, code, theme, options = {}) {
     }
     assert.ok(labels.includes('健康游戏忠告'));
     assert.ok(drawn.has('assets/age16.png'));
+    // 启动页的绘制记录不应被误判为大厅或对局仍在展示适龄标识。
+    drawn.clear();
+    assert.deepEqual(musicRequests, []);
     tap({ x: 195, y: view.height - 48 });
+    await new Promise(setImmediate);
     draw(26);
-    return { labels, records, drawn, requests, resources, draw, tap };
+    return { labels, records, drawn, requests, musicRequests, resources, draw, tap };
 }
 
 test('微信启动图片读取失败会显示实际文件名，重试后进入游戏', async (t) => {
@@ -227,7 +235,7 @@ test('微信启动图片读取失败会显示实际文件名，重试后进入�
     }
 });
 
-test('微信 ES2018 入口无离屏画布也能加载果园，四主题可切换，按引导点选后飞入、三连并存档', async (t) => {
+test('微信 ES2018 入口无离屏画布也能加载果园，五主题可切换，按引导点选后飞入、三连并存档', async (t) => {
     const code = await wechatEntry();
     const direct = await launch(t, code);
     assert.ok(direct.labels.includes('先收两个西瓜'));
@@ -244,8 +252,9 @@ test('微信 ES2018 入口无离屏画布也能加载果园，四主题可切换
     const sounds = {
         jade: 'assets/tapBamboo.wav',
         orchard: 'assets/tapMelon.wav',
-        workshop: 'assets/tapPiston.wav',
-        lantern: 'lantern/springCitrus.wav'
+        workshop: 'workshop/tapPiston.wav',
+        lantern: 'lantern/springCitrus.wav',
+        meadow: 'meadow/tapPuppy.wav'
     };
     for (const theme of Object.keys(themes)) {
         const { labels, records, requests, resources, draw, tap } = await launch(t, code, theme);
@@ -263,34 +272,70 @@ test('微信 ES2018 入口无离屏画布也能加载果园，四主题可切换
             tap(platePoint(tile, layout));
             draw(7);
         }
-        draw(110);
+        // 等实际落堆、连爆和主题技能结束，不能只凭剩余数量判断已存档。
+        for (let i = 0; i < 130; i++) {
+            if (JSON.parse(records.get(storageKey)).fruitStats.collections?.[theme]?.best === 3)
+                break;
+            draw(1);
+        }
         assert.ok(resources.has(sounds[theme]), sounds[theme]);
         const saved = JSON.parse(records.get(storageKey));
         assert.equal(saved.fruitStats.collections[theme].best, 3, theme);
     }
 });
 
-test('果园大厅不预取其它分包，来回切换主题只下载各自分包一次', async (t) => {
+test('大厅不重复展示启动页适龄标识，来回切换主题只下载各自分包一次', async (t) => {
     const code = await wechatEntry();
     const app = await launch(t, code, 'orchard', { lobby: true });
     assert.ok(app.labels.includes('开始挑战'));
     assert.ok(app.resources.has('assets/brand.png'));
+    assert.ok(!app.drawn.has('assets/age16.png'));
     assert.deepEqual(app.requests, []);
 
     const expected = [];
-    for (const theme of ['workshop', 'lantern', 'jade', 'orchard', 'workshop', 'lantern']) {
-        app.tap({ x: 299, y: 469 });
+    for (const theme of [
+        'jade',
+        'workshop',
+        'lantern',
+        'meadow',
+        'orchard',
+        'jade',
+        'workshop',
+        'lantern',
+        'meadow'
+    ]) {
+        app.drawn.clear();
+        app.tap({ x: 365, y: 265 });
         await new Promise((resolve) => setImmediate(resolve));
-        app.draw(1);
+        app.draw(13);
         const root = theme === 'orchard' ? 'assets' : theme;
-        const [, badgeY, , badgeHeight] = app.drawn.get('assets/age16.png');
-        const [, titleY] = app.drawn.get(root + '/' + theme + 'Title.png');
-        assert.ok(badgeY + badgeHeight < titleY, theme + ' 标题不能遮住适龄标识');
+        assert.ok(app.drawn.has(root + '/' + theme + 'Title.png'), theme);
+        assert.ok(!app.drawn.has('assets/age16.png'), theme);
         if (theme !== 'orchard' && !expected.includes(theme)) expected.push(theme);
         assert.deepEqual(app.requests, expected);
         assert.equal(JSON.parse(app.records.get(storageKey)).theme, theme);
     }
     assert.ok(app.resources.has('lantern/springString.wav'));
+    assert.deepEqual(app.musicRequests, ['music']);
+    assert.ok(app.resources.has('music/breeze.mp3'));
+});
+
+test('微信五场新年彩蛋只使用当前主题和主包，回大厅后保留纪念章及原有战绩', async (t) => {
+    const code = await wechatEntry();
+    for (const theme of Object.keys(themes)) {
+        const app = await launch(t, code, theme, { lobby: true });
+        const requests = [...app.requests];
+        for (const x of [130, 163, 261]) app.tap({ x, y: 88 });
+        app.draw(164);
+        assert.deepEqual(app.requests, requests);
+        assert.ok(app.labels.includes('再看一次'), theme);
+        const saved = JSON.parse(app.records.get(storageKey));
+        assert.deepEqual(saved.newYear2027, { badges: [theme], witness: false });
+        assert.equal(saved.fruitStats.runs.length, 0);
+        app.tap({ x: 357, y: 35 });
+        app.draw(1);
+        assert.ok(app.labels.includes('开始挑战'));
+    }
 });
 
 test('弱网重进大厅先用主包果园，保留上次选择，网络恢复可重新切换', async (t) => {
@@ -299,11 +344,13 @@ test('弱网重进大厅先用主包果园，保留上次选择，网络恢复�
     const app = await launch(t, await wechatEntry(), 'workshop', options);
     assert.deepEqual(app.requests, ['workshop']);
     assert.ok(app.resources.has('assets/kitchen.jpg'));
+    assert.deepEqual(app.musicRequests, ['music']);
+    assert.ok(!app.resources.has('music/breeze.mp3'));
     assert.ok(app.labels.includes('主题暂不可用，先玩果园'));
     assert.equal(JSON.parse(app.records.get(storageKey)).theme, 'workshop');
 
     options.offline = false;
-    app.tap({ x: 299, y: 469 });
+    app.tap({ x: 195, y: 456 });
     await new Promise((resolve) => setImmediate(resolve));
     app.draw(1);
     assert.deepEqual(app.requests, ['workshop', 'workshop']);
@@ -340,12 +387,46 @@ test('微信离屏画布分配或绘制失败时仍使用主题标题、物件�
         await new Promise((resolve) => setImmediate(resolve));
         draw(1);
         assert.ok(labels.includes('开始挑战'));
-        tap({ x: 299, y: 469 });
+        tap({ x: 195, y: 456 });
         await new Promise((resolve) => setImmediate(resolve));
         draw(1);
         assert.ok(labels.includes('机巧工坊'));
         assert.ok(drawn.has('workshop/parts.png'));
     }
+});
+
+test('微信主画布拒绝合成离屏图集时，首帧、点选和反复切换主题仍可用', async (t) => {
+    const code = await wechatEntry();
+    t.mock.method(console, 'warn', () => {});
+    const blit = t.mock.fn(() => {
+        throw new Error('主画布只接受原始图片');
+    });
+    const { drawn, labels, tap, draw } = await launch(t, code, 'orchard', { blit });
+    assert.equal(blit.mock.callCount(), 1);
+    assert.ok(labels.includes('先收两个西瓜'));
+    assert.ok(drawn.has('assets/produce.png'));
+    assert.ok(drawn.has('assets/basket.png'));
+    const tile = setup(0, () => 0).tiles.find((item) => item.id === levels[0].opening[0]);
+    tap(platePoint(tile, measure(view, 0, 0, 'orchard')));
+    draw(7);
+    assert.ok(labels.includes('再点一个西瓜'));
+    tap({ x: 366, y: 20 });
+    draw(1);
+    tap({ x: 195, y: 510 });
+    await new Promise(setImmediate);
+    draw(1);
+    assert.ok(labels.includes('开始挑战'));
+    for (const [x, name] of [
+        [343, '萌爪森林'],
+        [47, '晴日果园'],
+        [343, '萌爪森林']
+    ]) {
+        tap({ x, y: 456 });
+        await new Promise(setImmediate);
+        draw(15);
+        assert.ok(labels.includes(name));
+    }
+    assert.equal(blit.mock.callCount(), 2);
 });
 
 test('微信允许离屏绘图但拒绝读像素时继续使用图集和圆形命中区', async (t) => {

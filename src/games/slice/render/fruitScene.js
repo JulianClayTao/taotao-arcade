@@ -1,19 +1,24 @@
 import { clipBowl, glassView, drawGlassBase, drawGlassFront } from './glass.js';
-import { positions } from './layout.js';
+import { positions, fillSurface, drawBackdrop } from './layout.js';
 import { fruitItem } from './produce.js';
 import { drawFruitHud } from './fruitHud.js';
 import { moveJade, castCaption, drawJadeAim } from './jadeCast.js';
+import { drawProduce } from './fruitBook.js';
 import { jadeSky, jadeScene } from './jadeScene.js';
+import { glint } from './motifBurst.js';
+import { meadowSky, meadowMagic } from './meadowMagic.js';
 import { lanternMagic } from './lanternMagic.js';
 import { orchardSky, orchardMagic } from './orchardMagic.js';
 import { workshopSky, workshopMagic } from './workshopMagic.js';
+import { boardTotal, introCount, challengeCount } from '../config/levels.js';
 import { themes, introItems } from '../config/themes.js';
 import { missionText } from '../utils/mission.js';
-import { line, oval, label } from '../../../utils/canvas.js';
+import { line, oval, label, gradient } from '../../../utils/canvas.js';
 import { themeStyles } from '../config/themeStyles.js';
 
 // 实战、试招和通关共用同一组场景层。灯市的常驻夜空由烟花实例更新。
 export const skillScenes = {
+    meadow: { sky: meadowSky, draw: meadowMagic },
     jade: { sky: jadeSky, draw: jadeScene },
     orchard: { sky: orchardSky, draw: orchardMagic },
     workshop: { sky: workshopSky, draw: workshopMagic },
@@ -29,28 +34,71 @@ export function ease(value) {
     return t * t * (3 - 2 * t);
 }
 
-function background(ctx, art, layout, t, dt) {
+// 每幅大厅原画的桌沿高度不同，按安全区内的陈列位置对齐，避免容器悬在柜门前。
+const tabletop = { orchard: 0.504, meadow: 0.501 };
+const panoramas = {
+    workshop: { sky: 0.118, edge: 0.408, haze: '#4695e6' },
+    jade: { sky: 0.044, edge: 0.446, haze: '#d7e5de' }
+};
+
+// 保留地平线到主体景物上沿的比例。长屏多出的高度由天空和近处的台面吸收。
+function drawPanorama(ctx, image, layout, panorama, zoom) {
+    const { x, y, width, height } = layout.surface;
+    const { sky, edge } = panorama;
+    const w = image.width;
+    const h = image.height;
+    const horizon = layout.height * 0.438;
+    const projected = Math.min((width * h) / w, (horizon - y) / edge);
+    const top = horizon - (edge - sky) * projected;
+    ctx.save();
+    ctx.translate(195, horizon);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-195, -horizon);
+    // 每段叠一像素，防止非整数缩放时边缘漏出画布底色。
+    ctx.drawImage(image, 0, 0, w, sky * h, x, y, width, top - y + 1);
+    if (top - y > projected * sky * 1.5) {
+        const veil = ctx.createLinearGradient(0, y, 0, top);
+        veil.addColorStop(0, panorama.haze + 'f5');
+        veil.addColorStop(0.66, panorama.haze + '94');
+        veil.addColorStop(1, panorama.haze + '00');
+        ctx.fillStyle = veil;
+        ctx.fillRect(x, y, width, top - y);
+    }
+    ctx.drawImage(image, 0, sky * h, w, (edge - sky) * h, x, top, width, horizon - top + 1);
+    ctx.drawImage(image, 0, edge * h, w, (1 - edge) * h, x, horizon, width, y + height - horizon);
+    ctx.restore();
+}
+
+function drawHall(ctx, art, layout, zoom = 1) {
+    const edge = tabletop[art.theme];
+    const surface = layout.surface;
+    const panorama = panoramas[art.theme];
+    if (panorama && surface) {
+        drawPanorama(ctx, art.hall, layout, panorama, zoom);
+        return;
+    }
+    if (edge && surface) {
+        const space = surface.y + surface.height - layout.height * 0.466;
+        const ratio = space / (surface.height * (1 - edge));
+        zoom *= Math.max(1, Math.min(1.42, ratio));
+    }
+    drawBackdrop(ctx, layout, art.hall, zoom);
+}
+
+function background(ctx, art, layout, t, dt, lobby) {
     if (art.theme === 'lantern') {
         const mode = t < 1 ? 'lobby' : 'play';
         art.resonance.draw(ctx, layout, dt, art.energy, mode, art.table);
         return;
     }
-    const h = layout.height;
     ctx.save();
     if (t < 1) {
-        const scale = 1 + 0.14 * t;
-        ctx.drawImage(art.hall, 195 * (1 - scale), -h * t * 0.14, 390 * scale, h * scale);
+        if (lobby) drawHall(ctx, art, layout, 1 + 0.14 * t);
+        else drawBackdrop(ctx, layout, art.hall, 1 + 0.14 * t);
     }
     if (t > 0) {
         ctx.globalAlpha = ease((t - 0.07) / 0.62);
-        const scale = 1 + 0.17 * (1 - t);
-        ctx.drawImage(
-            art.table,
-            195 * (1 - scale),
-            -h * (scale - 1) * 0.93,
-            390 * scale,
-            h * scale
-        );
+        drawBackdrop(ctx, layout, art.table, 1 + 0.17 * (1 - t), 0.93);
     }
     ctx.restore();
     art.resonance.draw(ctx, layout, dt, art.produce);
@@ -83,6 +131,12 @@ function entryItems(board, layout, v, time, launch, touch, theme) {
         if (lantern) {
             x += Math.sin(id * 13.32) * 16;
             height += Math.cos(id * 9.27) * 14;
+        }
+        // 篮口给牛牛留一排，露出正脸与鼻子，避免只剩头顶的角。
+        const front = theme === 'meadow' && n === 0 && hero < 0;
+        if (front) {
+            x = 0;
+            height += 36;
         }
         if (hero >= 0) {
             const side = hero - 1;
@@ -127,7 +181,8 @@ function entryItems(board, layout, v, time, launch, touch, theme) {
             if (theme !== 'orchard') {
                 display =
                     hero < 0 ? (n + row) % themes[theme].items.length : themes[theme].samples[hero];
-                if (hero === 1 && !lantern) display = 6;
+                if (hero === 1 && (theme === 'jade' || theme === 'workshop')) display = 6;
+                if (front) display = 3;
             }
             if (display !== item.index) {
                 const flip = ease(u / 0.44);
@@ -179,13 +234,54 @@ function atmosphere(ctx, h, time, fade, theme) {
     ctx.restore();
 }
 
-export function drawOpening(ctx, layout, art, produce, board, time, launch, touch, dt, press) {
-    const t = ease(((launch || 0) - 0.04) / 1.25);
+// 缩小大厅陈列，给两侧切换按钮和下方展台让位。开局时相机平滑回到原有的俯视投影。
+function displayView(h, theme) {
+    // 开阔的远景多露出两侧的云海和天际线，保持容器底部落在台面上。
+    const open = panoramas[theme];
+    const scale = (open ? 0.693 : 0.749) + Math.min(1, (h - 670) / 130) * 0.036;
+    const center = open ? 0.364 : 0.359;
+    return { scale, top: h * (center - 0.42 * scale) };
+}
+
+export function displayPoint(layout, point) {
+    const { scale, top } = displayView(layout.height, layout.theme);
+    return {
+        x: 195 + (point.x - 195) / scale,
+        y: (point.y - top) / scale
+    };
+}
+
+// 直接改变原陈列网格的姿态，升到不同高度后卷成一束火线，不改变盘面或抽取下一局随机数。
+function launchItems(items, age, layout, v) {
+    for (const item of items) {
+        const id = item.tile.id;
+        const lift = ease((age - 0.04 * (id % 6)) / 0.86);
+        const soar = ease((age - 1.02 - 0.026 * (id % 7)) / 0.63);
+        const angle = id * 2.4 + lift * 0.83 + soar * 2.9;
+        const radius = (130 + 64 * Math.cos(id * 7.4)) * (1 - soar);
+        const centerY =
+            v.y - layout.height * (0.2 - 0.07 * Math.sin(id * 3.14 + 1)) - 12 * (id % 5);
+        item.x = mix(item.x, 195 + radius * Math.cos(angle), lift);
+        item.y = mix(item.y, centerY + 79 * Math.sin(angle), lift) - layout.height * 0.45 * soar;
+        item.size *= (1 - lift * 0.49) * (1 - 0.98 * soar);
+        item.ry += lift * 1.2 + soar * 3;
+        item.rz += Math.sin(id) * (lift + 3 * soar);
+        item.glow = lift * (0.24 + 0.65 * soar);
+    }
+}
+
+function display(ctx, layout, art, produce, board, view, frame) {
+    const { time, launch, touch, t, press, offset, outgoing } = frame;
     const v = glassView(layout, t, art.theme);
-    art.energy.progress = 0;
-    background(ctx, art, layout, t, dt);
+    const zoom = mix(view.scale, 1, t);
+    ctx.save();
+    ctx.translate(195 + offset, view.top * (1 - t) + v.y * zoom);
+    ctx.rotate(offset * 0.00019);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-195, -v.y);
     drawGlassBase(ctx, v, art.theme, art.energy);
     const items = entryItems(board, layout, v, time, launch, touch, art.theme);
+    if (frame.age !== undefined) launchItems(items, frame.age, layout, v);
     if (press?.item) {
         const item = items.find((other) => other.tile === press.item.tile);
         if (item) {
@@ -193,16 +289,126 @@ export function drawOpening(ctx, layout, art, produce, board, time, launch, touc
             item.size *= 1 - themes[art.theme].touch.press * down;
             item.y += 4 * down;
             item.glow = 0.52 * down;
-            if (art.theme === 'orchard') item.squash = 0.12 * down;
+            if (art.theme === 'orchard' || art.theme === 'meadow') item.squash = 0.14 * down;
         }
     }
     ctx.save();
-    if (t < 0.57) clipBowl(ctx, v);
-    produce.draw(ctx, items, layout.height);
+    if (t < 0.57 && !(frame.age > 0.38)) clipBowl(ctx, v);
+    produce.draw(ctx, items, layout.height, outgoing ? art : null);
     ctx.restore();
     drawGlassFront(ctx, v, art.theme, art.energy);
+    if (art.theme !== 'lantern' && t < 0.35) {
+        atmosphere(ctx, layout.height, time, 1 - t / 0.35, art.theme);
+    }
+    ctx.restore();
+}
+
+// 五张原景保留各自的透视和响应层，随烟花脉冲短暂照亮天空、桌面和容器。
+export function drawYearHall(ctx, layout, art, produce, board, time, dt, show) {
+    const { age, flash } = show;
+    const h = layout.height;
+    const dark = ease(age / 1.25);
+    const pan = ease((age - 0.4) / 2.7);
+    art.energy.power = Math.max(art.energy.power, flash);
+    art.energy.festival = flash;
+    ctx.save();
+    if (!layout.lantern) {
+        ctx.translate(-195 * pan * 0.12, 0);
+        ctx.scale(1 + 0.12 * pan, 1 + 0.18 * pan);
+    }
+    background(ctx, art, layout, 0, dt, true);
+    ctx.restore();
+    ctx.save();
+    const night = gradient(ctx, 0, h, '#060923f5', '#0b0920ff');
+    night.addColorStop(0.46, layout.lantern ? '#15052542' : '#09082992');
+    ctx.globalAlpha = dark * (1 - flash * 0.24);
+    ctx.fillStyle = night;
+    fillSurface(ctx, layout);
+    if (flash > 0) {
+        ctx.globalAlpha = flash * 0.28;
+        ctx.globalCompositeOperation = 'lighter';
+        ctx.fillStyle = gradient(ctx, 0, h, show.tint, '#ff950500');
+        fillSurface(ctx, layout);
+    }
+    ctx.restore();
+    if (age >= 2.2) return;
+    const view = displayView(h, art.theme);
+    view.top += h * (0.21 * dark + 0.23 * ease((age - 1.42) / 0.85));
+    ctx.save();
+    ctx.globalAlpha = 1 - ease((age - 1.43) / 0.75);
+    const offset = Math.sin(54 * age) * Math.max(0, 1 - age * 2.1) * 8;
+    display(ctx, layout, art, produce, board, view, {
+        time,
+        launch: null,
+        touch: 1,
+        t: 0,
+        offset,
+        age
+    });
+    ctx.restore();
+}
+
+export function drawOpening(ctx, layout, art, produce, board, time, launch, touch, dt, lobby) {
+    const { motion, press } = lobby ?? {};
+    const view = lobby ? displayView(layout.height, art.theme) : { scale: 1, top: 0 };
+    const t = ease(((launch || 0) - 0.04) / 1.25);
+    art.energy.progress = 0;
+    const pan = motion?.offset ?? 0;
+    ctx.save();
+    // 背景缓移，前景随手指平移。相机多出的边缘由全屏底图的出血覆盖。
+    ctx.translate(pan * 0.026, 0);
+    background(ctx, art, layout, t, dt, lobby);
+    ctx.restore();
+    if (motion?.from && motion.progress < 0.8) {
+        const { from, direction, progress } = motion;
+        ctx.save();
+        ctx.globalAlpha = 1 - ease(progress / 0.72);
+        ctx.translate(-direction * 10 * progress, 0);
+        drawHall(ctx, from, layout);
+        ctx.restore();
+        display(ctx, layout, from, produce, board, displayView(layout.height, from.theme), {
+            time,
+            launch: null,
+            touch: 1,
+            t: 0,
+            offset: pan - direction * 390,
+            outgoing: true
+        });
+    }
+    display(ctx, layout, art, produce, board, view, {
+        time,
+        launch,
+        touch,
+        t,
+        press,
+        offset: pan
+    });
     if (layout.lantern) art.resonance.trails(ctx, layout);
-    else if (t < 0.35) atmosphere(ctx, layout.height, time, 1 - t / 0.35, art.theme);
+    if (motion?.from) drawWake(ctx, layout, art, motion);
+}
+
+// 沿来向卷起一小串本主题物件，跟随容器减速落回。数量固定，连续切换不叠加粒子。
+function drawWake(ctx, layout, art, { direction, progress }) {
+    const sample = themes[art.theme].samples;
+    for (let i = 0; i < 7; i++) {
+        const p = (progress - 0.06 - i * 0.032) / 0.71;
+        if (p <= 0 || p >= 1) continue;
+        const arc = Math.sin(p * Math.PI);
+        const x = 195 + direction * (214 - p * (105 + (i % 4) * 87));
+        const y = layout.height * (0.435 - arc * (0.095 + (i % 3) * 0.046));
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(direction * (p - 0.5) * 2.7);
+        ctx.globalAlpha = arc;
+        const r = (12 + (i % 3) * 4) * arc;
+        const light = themeStyles[art.theme].shine;
+        ctx.shadowBlur = 8;
+        ctx.shadowColor = light;
+        if (i % 2) {
+            glint(ctx, 0, 0, r * 0.34, r * 0.52, '#fffce6');
+        } else drawProduce(ctx, art.produce, sample[i % 3], 0, 0, 2 * r);
+        ctx.restore();
+    }
 }
 
 function ring(ctx, item, time, color = '#ffef5f') {
@@ -280,15 +486,18 @@ export function drawOrchard(
     preview,
     focus,
     dt,
-    cast
+    cast,
+    camera
 ) {
     const v = glassView(layout, 1, art.theme);
     if (layout.lantern) {
         const { turn, board } = state;
         const live = turn?.bodies ? turn.result.steps[turn.index].board : turn?.board || board;
         const left = live.tiles.length + live.tray.length;
-        // 首关九组、挑战四十三组。转场时保留已点亮的灯，撤回按棋盘回退。
-        if (!state.practice) art.energy.progress = 1 - (left + (live.level ? 0 : 129)) / 156;
+        // 转场时保留已点亮的灯，续玩旧挑战时按该局总量计算。
+        const total = live.level ? boardTotal(live) : challengeCount;
+        const remaining = live.level ? left : left + total;
+        if (!state.practice) art.energy.progress = 1 - remaining / (introCount + total);
     }
     background(ctx, art, layout, 1, dt);
     if (cast) {
@@ -296,7 +505,14 @@ export function drawOrchard(
         moveJade(poses, cast, layout);
     }
     drawGlassBase(ctx, v, art.theme, art.energy);
+    // 推近和震动只作用于场景，保留外层安全区、像素比和暂停按钮的位置。
+    if (camera) {
+        ctx.save();
+        ctx.scale(1 / camera.zoom, 1 / camera.zoom);
+        ctx.translate(-camera.x, -camera.y);
+    }
     drawFruitHud(ctx, state, layout, art.logo);
+    if (camera) ctx.restore();
     const items = [];
     const highlights = [];
     const { board, guide, turn, reveal } = state;
@@ -307,9 +523,17 @@ export function drawOrchard(
     }
     for (const p of poses.values()) {
         const item = fruitItem(p, layout);
+        // 同一批绘制的槽内物件抵消镜头变换，腾空后立即跟随盘面。
+        if (camera && p.z === 10 && p.y === layout.trayY) {
+            item.x = (item.x - camera.x) / camera.zoom;
+            item.y = (item.y - camera.y) / camera.zoom;
+            item.size /= camera.zoom;
+        }
         // 玉石和金属的形变比水果硬，包裹的弹性不受内部物件影响。
-        if (item.index !== themes[art.theme].items.length && art.theme !== 'orchard') {
-            item.squash *= art.theme === 'jade' ? 0.35 : 0.16;
+        if (item.index !== themes[art.theme].items.length) {
+            if (art.theme === 'meadow') item.squash *= 1.15;
+            else if (art.theme === 'jade') item.squash *= 0.35;
+            else if (art.theme !== 'orchard') item.squash *= 0.16;
         }
         const id = p.tile.id;
         const choice = preview ? preview.center === id : id === guide;
@@ -326,7 +550,8 @@ export function drawOrchard(
         items.push(item);
     }
     items.sort((a, b) => a.z - b.z);
-    produce.draw(ctx, items, layout.height);
+    const settled = !state.practice && !turn && !cast && !reveal && state.pouring >= 1.13;
+    produce.draw(ctx, items, layout.height, null, settled ? layout : null);
     drawGlassFront(ctx, v, art.theme, art.energy);
     for (const item of highlights) ring(ctx, item, time);
     if (turn && !turn.bodies) gather(ctx, turn, poses, art.theme);

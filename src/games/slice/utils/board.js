@@ -1,16 +1,15 @@
 import { tops, distance, position, blastArea, scatterPile, landingRandom } from './pile.js';
 import { charge } from './fusion.js';
 import { unseal, planJade } from './jadePower.js';
-import { levels, kindCount, extraSeconds } from '../config/levels.js';
+import { levels, kindCount, pileRules, extraSeconds, challengeCount } from '../config/levels.js';
 
 export const capacity = 7;
 const minimumRevivalSeconds = 30;
 
-// 堆顶和底牌分别按比例盖住，避免整盘的暗牌恰好集中在某一层。
-function cover(tiles, config, fixed, random, blind = config.blind, groups) {
+// 初试固定引导路线，其余位置按原有比例放置包裹。
+function cover(tiles, config, fixed, random) {
     const partial = Math.round(tiles.length * 0.14);
-    let backs = Math.round(tiles.length * blind);
-    if (groups) backs = tiles.length - partial - groups.reduce((sum, count) => sum + count, 0);
+    const backs = Math.round(tiles.length * config.blind);
     const pool = [];
     let assigned = 0;
     for (const tile of tiles) {
@@ -33,16 +32,33 @@ function mixKinds(tiles, random) {
     }
 }
 
-// 每种主题都只给两组可直接消除的三张，其余对子要靠爆破或抽取补齐。
-function arrangeOpening(tiles, visible, groups, random) {
+// 开局全盘只放七个包裹。六个分散在高处，另一个藏在深层，避免斜叠时露出成片包裹。
+function arrangeOpening(tiles, surface, groups, random) {
+    const visible = [...surface.values()];
+    const sealed = [];
+    const count = visible.length - groups.reduce((sum, size) => sum + size, 0);
+    const high = visible.filter((tile) => tile.z >= 3);
+    for (let i = 0; i < count; i++) {
+        const free = high.filter((tile) => sealed.every((other) => distance(tile, other) >= 2));
+        const spaced = free.filter((tile) => sealed.every((other) => distance(tile, other) >= 4));
+        const choices = spaced.length ? spaced : free;
+        const tile = choices[Math.floor(random() * choices.length)];
+        tile.hidden = 2;
+        sealed.push(tile);
+    }
+    const deep = tiles.filter((tile) => tile.z === 1 && surface.get(position(tile)).z >= 5);
+    deep[Math.floor(random() * deep.length)].hidden = 2;
+
+    // 四种开局三消各有三件放在中高堆，低处即使被遮挡也有机会直接起手。
     const faces = visible.filter((tile) => !tile.hidden);
     const stock = tiles.filter((tile) => !faces.includes(tile));
     const kinds = [...new Set(tiles.map((tile) => tile.kind))];
     for (const [index, size] of groups.entries()) {
         const kind = kinds[index];
         for (let i = 0; i < size; i++) {
-            const pick = Math.floor(random() * faces.length);
-            const [target] = faces.splice(pick, 1);
+            const choices = size >= 3 && i < 3 ? faces.filter((tile) => tile.z >= 3) : faces;
+            const target = choices[Math.floor(random() * choices.length)];
+            faces.splice(faces.indexOf(target), 1);
             if (target.kind === kind) continue;
             const other =
                 stock.find((tile) => tile.kind === kind) ||
@@ -80,33 +96,20 @@ export function setup(level = 0, random = Math.random) {
     }
     if (!patterns) mixKinds(tiles, random);
     const surface = tops(tiles);
-    const visible = [...surface.values()];
-    const buried = tiles.filter((tile) => surface.get(position(tile)) !== tile);
-    const fixed = new Set(config.opening);
-    // 各主题的包裹都不透明，调整表层可见数量，仍保留两组起手三消。
-    cover(visible, config, fixed, random, config.blind, config.openingGroups);
     if (config.opening) {
-        cover(buried, config, fixed, random);
+        const fixed = new Set(config.opening);
+        cover([...surface.values()], config, fixed, random);
+        cover(
+            tiles.filter((tile) => surface.get(position(tile)) !== tile),
+            config,
+            fixed,
+            random
+        );
     } else {
-        // 中层收紧、底层适当放开。不同的拿牌顺序会让各层交错露出。
-        cover(
-            buried.filter((tile) => tile.z > 0),
-            config,
-            fixed,
-            random,
-            config.middleBlind
-        );
-        cover(
-            buried.filter((tile) => tile.z === 0),
-            config,
-            fixed,
-            random,
-            config.bottomBlind
-        );
-        arrangeOpening(tiles, visible, config.openingGroups, random);
+        arrangeOpening(tiles, surface, config.openingGroups, random);
     }
     const blastSeed = Math.floor(random() * 4294967296);
-    return { level, tiles, tray: [], blastSeed };
+    return { level, total: tiles.length, tiles, tray: [], blastSeed };
 }
 
 export function exposed(board) {
@@ -127,6 +130,7 @@ export function freeSlots(board) {
 }
 
 function returnToPile(board, returning, reserved) {
+    const { maxStack } = pileRules(board);
     const surface = tops(board.tiles);
     const spots = [];
     for (let y = -3; y <= 3; y++) {
@@ -135,7 +139,7 @@ function returnToPile(board, returning, reserved) {
             const key = position({ x, y });
             if (reserved?.has(key)) continue;
             const top = surface.get(key);
-            if (top && top.z >= 4) continue;
+            if (top && top.z >= maxStack - 1) continue;
             spots.push({ x, y, z: top ? top.z + 1 : 0 });
         }
     }
@@ -172,10 +176,27 @@ export function previewBlast(board, tile, fusion) {
     };
 }
 
-function land(tiles, moved, step, pending, random, tutorial, reserved) {
+// 只按已消除的组数推进。撤回、续局、复活、技能退回单件都不需要另存难度。
+function sealLimit(remaining, size) {
+    const { safeBlasts, sealCurve } = levels[1];
+    if (challengeCount - remaining <= safeBlasts * 3) return 0;
+    for (let i = 1; i < sealCurve.length; i++) {
+        const [end, to] = sealCurve[i];
+        if (remaining < end) continue;
+        const [start, from] = sealCurve[i - 1];
+        const t = (start - remaining) / (start - end);
+        return Math.round(size * (from + (to - from) * t));
+    }
+    return 0;
+}
+
+function land(tiles, moved, step, pending, random, tutorial, reserved, remaining) {
     const { tile: center, area, flipped, covered } = step;
     const nearby = [];
-    for (const tile of tops(tiles).values()) {
+    const surface = tops(tiles);
+    let sealed = 0;
+    for (const tile of surface.values()) {
+        if (tile.hidden) sealed++;
         const expanded = area.wave >= 2 && area.outer.has(tile.id);
         if (expanded || moved.has(tile.id) || distance(tile, center) <= 2) nearby.push(tile);
     }
@@ -187,6 +208,11 @@ function land(tiles, moved, step, pending, random, tutorial, reserved) {
     if (area.edge) backChance = 0.14;
     if (area.wave === 2) backChance = 0.2;
     if (area.wave >= 3) backChance = 0.06;
+    // 旧版续局和第一关维持原概率。新挑战的普通爆破补充包裹，连爆仍有破封优势。
+    const gradual = remaining !== null;
+    const limit = gradual ? sealLimit(remaining, surface.size) : 0;
+    if (gradual && area.wave === 1) backChance *= 1.55;
+    const candidates = [];
     const optional = [];
     for (const tile of nearby) {
         const roll = random();
@@ -195,16 +221,29 @@ function land(tiles, moved, step, pending, random, tutorial, reserved) {
             if (tile.id === area.focus || tutorial?.includes(tile.id)) flipped.push(tile.id);
             else if (area.wave) optional.push({ id: tile.id, roll });
             else if (roll < 0.68) flipped.push(tile.id);
-        } else if (roll < backChance && !tutorial?.includes(tile.id)) covered.push(tile.id);
+        } else if (roll < backChance && !tutorial?.includes(tile.id)) {
+            if (gradual) candidates.push({ id: tile.id, roll });
+            else covered.push(tile.id);
+        }
     }
     if (area.wave) {
         optional.sort((a, b) => a.roll - b.roll);
         const bonus = (area.wave - 1) * 2;
-        const limit = bonus + (area.dense ? 2 : 1);
+        // 决胜阶段超出目标的包裹优先在本次爆区内打开，远处已记住的物件保持原状。
+        const extra = gradual && remaining <= 30 ? Math.max(0, sealed - limit - flipped.length) : 0;
+        const guaranteed = Math.max(extra, bonus);
+        const flips = Math.max(guaranteed, bonus + (area.dense ? 2 : 1));
         for (const [i, option] of optional.entries()) {
-            if (i >= limit || (i >= bonus && option.roll >= 0.46)) break;
+            if (i >= flips || (i >= guaranteed && option.roll >= 0.46)) break;
             flipped.push(option.id);
         }
+    }
+    // 只在受波及的范围内随机补封，不追补连爆和技能多打开的包裹。
+    const slots = limit - sealed + (area.wave === 1 ? flipped.length : 0);
+    if (limit > 0 && slots > 0) {
+        candidates.sort((a, b) => a.roll - b.roll);
+        const count = Math.min(slots, remaining >= 150 ? 2 : 4);
+        for (const candidate of candidates.slice(0, count)) covered.push(candidate.id);
     }
 
     // 爆区至少留一张明牌，避免残局仅存的几张被一齐反扣。
@@ -230,7 +269,8 @@ function land(tiles, moved, step, pending, random, tutorial, reserved) {
     });
 }
 
-function blast(tiles, step, pending, seed, tutorial, tray) {
+function blast(tiles, step, pending, board, tutorial, tray) {
+    const seed = board.blastSeed;
     const center = step.tile;
     // 每波先决定新露出牌的朝向，只锁定前一波已经翻正、排队接力的第三张。
     const reserved = new Set();
@@ -243,12 +283,29 @@ function blast(tiles, step, pending, seed, tutorial, tray) {
     }
     // 飞行和翻面使用独立的随机序列，调整落点不改变翻面的概率。
     const random = landingRandom(seed ^ 0x6c8e9cf5, center.id);
-    const { settled, moved } = scatterPile(tiles, center, step.area, pending, random);
+    const { settled, moved } = scatterPile(
+        tiles,
+        center,
+        step.area,
+        pending,
+        random,
+        pileRules(board)
+    );
     if (step.area.wind) {
         // 连爆后边缘可能已没有合法着陆点，只给成功离堆的玉雕加风轨。
         step.power.targets = step.power.targets.filter((id) => moved.has(id));
     }
-    return land(settled, moved, step, pending, landingRandom(seed, center.id), tutorial, reserved);
+    const remaining = board.total === challengeCount ? tiles.length + tray.length : null;
+    return land(
+        settled,
+        moved,
+        step,
+        pending,
+        landingRandom(seed, center.id),
+        tutorial,
+        reserved,
+        remaining
+    );
 }
 
 // 抽出斜叠的下层牌时，上方玉牌各降一层，保留原来的偏移和朝向。撤回仍使用原盘面。
@@ -312,7 +369,7 @@ export function resolve(board, selection, fusion) {
                     if (power.action === 1) step.area.wind = new Set(power.targets);
                 }
             }
-            tiles = blast(tiles, step, pending, board.blastSeed, tutorial, tray);
+            tiles = blast(tiles, step, pending, current, tutorial, tray);
             if (step.power) {
                 tiles = unseal(tiles, step, pending, tray);
                 assist = step.power.assist;

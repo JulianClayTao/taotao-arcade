@@ -1,4 +1,4 @@
-import { tools, toolX, center, trayPoint } from './layout.js';
+import { tools, toolX, center, trayStep, trayPoint } from './layout.js';
 import { drawLanternHud } from './lanternHud.js';
 import { capacity } from '../utils/board.js';
 import { box, line, oval, label, finish, gradient } from '../../../utils/canvas.js';
@@ -39,33 +39,29 @@ function raisedLabel(ctx, text, x, y, size, color) {
 }
 
 function header(ctx, board, logo, style, practice) {
-    drawLogo(ctx, logo, 69, 21, 122);
+    drawLogo(ctx, logo, practice ? 56 : 69, 21, practice ? 94 : 122);
     const remaining = board.tiles.length + board.tray.length;
-    button(ctx, center, 20.5, 87, 28.5, 14.25, style);
-    raisedLabel(ctx, '第 ' + (board.level + 1) + ' 关', center, 20, 18.2, style.ink);
-    button(ctx, 301, 20.5, 74, 28.5, 14.25, style);
-    raisedLabel(ctx, '剩 ' + remaining + ' 个', 301, 20.5, 13.6, style.ink);
-    button(ctx, 366, 20, 30, 30, 15, style);
+    const caption = practice ? '剩 ' + remaining + ' 个' : '第 ' + (board.level + 1) + ' 关';
+    button(ctx, 301, 22, 73, 28.5, 14.25, style);
+    raisedLabel(ctx, caption, 301, 22, practice ? 13.6 : 15.3, style.ink);
+    button(ctx, 366, 22, 30, 30, 15, style);
     if (practice) {
         for (const sign of [-1, 1])
-            line(ctx, [361, 20 - 5 * sign, 371, 20 + 5 * sign], style.ink, 2.5);
+            line(ctx, [361, 22 - 5 * sign, 371, 22 + 5 * sign], style.ink, 2.5);
         return;
     }
     for (const x of [360, 368]) {
-        box(ctx, x, 12.9, 4.6, 14.3, 2.3, '#fff7dd');
-        box(ctx, x, 12, 4.6, 14.3, 2.3, gradient(ctx, 12, 26, style.rim, style.ink));
+        box(ctx, x, 15.9, 4.6, 14.3, 2.3, '#fff7dd');
+        box(ctx, x, 15, 4.6, 14.3, 2.3, gradient(ctx, 15, 29, style.rim, style.ink));
     }
 }
 
 function clock(ctx, left, layout, style) {
-    const cy = (layout.cy - layout.ry + 46) * 0.5;
     const timed = left !== null;
     const seconds = Math.ceil(left);
     const urgent = timed && seconds <= 10;
     ctx.save();
-    ctx.translate(center, cy);
-    const scale = Math.max(0.8, Math.min(1, (cy - 35) / 18));
-    ctx.scale(scale, scale);
+    ctx.translate(center, layout.clockY);
     ctx.save();
     ctx.shadowColor = '#703009ba';
     ctx.shadowBlur = 5;
@@ -81,7 +77,7 @@ function clock(ctx, left, layout, style) {
     if (timed) {
         const min = String(Math.floor(seconds / 60)).padStart(2, '0');
         const sec = String(seconds % 60).padStart(2, '0');
-        raisedLabel(ctx, min + ':' + sec, 12.5, -0.5, 19.2, ivory);
+        raisedLabel(ctx, min + ':' + sec, 12.5, 0.5, 19.2, ivory);
         ctx.shadowColor = '#001f1f9e';
         ctx.shadowOffsetY = 1.2;
         ctx.shadowBlur = 1.6;
@@ -96,8 +92,7 @@ function clock(ctx, left, layout, style) {
 
 function tray(ctx, layout, style) {
     const first = trayPoint(0).x;
-    const step = trayPoint(1).x - first;
-    const inset = Math.max(13, first - step / 2 - 21);
+    const inset = Math.max(13, first - trayStep / 2 - 21);
     const width = (center - inset) * 2;
     const h = Math.min(73, (layout.toolY - layout.trayY - 29) * 2);
     ctx.save();
@@ -118,7 +113,7 @@ function tray(ctx, layout, style) {
     box(ctx, inset + 3.6, 3.8, width - 7.2, h - 7.1, 17.4, style.shadow);
     const surface = gradient(ctx, 4.7, h - 3, style.paper, style.shade);
     box(ctx, inset + 5, 5, width - 10, h - 10, 16, surface, '#fffdf1', 1.25);
-    const slot = step - 3.5;
+    const slot = trayStep - 3.5;
     const top = 10.8;
     const depth = h - top * 2;
     const fill = ctx.createLinearGradient(0, top, 0, top + depth);
@@ -231,7 +226,7 @@ export function drawFruitHud(ctx, state, layout, logo) {
     header(ctx, board, logo, style, state.practice);
     clock(ctx, state.left, layout, style);
     if (state.freeze > 0) {
-        const y = (layout.cy - layout.ry + 46) / 2;
+        const y = layout.clockY;
         box(ctx, 140, y - 14, 110, 28, 14, '#072e61', '#a7ffff', 1.6);
         label(ctx, '❄ 停表 ' + Math.ceil(state.freeze) + ' 秒', 195, y, 15, '#c5ffff', 900);
     }

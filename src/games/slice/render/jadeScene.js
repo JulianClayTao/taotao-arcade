@@ -1,3 +1,4 @@
+import { fillSurface } from './layout.js';
 import { tau, clamp, smooth } from './jadeCast.js';
 import { drawBud, drawSpirit } from './jadeWings.js';
 import { leap, lotus, clouds, ridges, waterlily } from './jadeRelics.js';
@@ -109,7 +110,7 @@ export function jadeSky(ctx, frame, layout) {
     const dusk = gradient(ctx, 0, h, deep + '67', deep + '70');
     dusk.addColorStop(0.37, deep + '27');
     ctx.fillStyle = dusk;
-    ctx.fillRect(0, 0, 390, h);
+    fillSurface(ctx, layout);
     if (form === 2) {
         const mx = 310 - 0.28 * (x - 195);
         const my = horizon - 60 - 32 * smooth(t * 1.7);
@@ -315,7 +316,7 @@ function spine(layout, frame) {
 }
 
 // 轻量画面也沿用同一条空间曲线。背鳍、甲片与鬃毛随节段切线转动。
-function riverDragon(ctx, points, golden) {
+export function riverDragon(ctx, points, golden) {
     const ink = golden ? '#802113' : '#052e3a';
     const mid = golden ? '#eb7412' : '#008882';
     const light = golden ? '#fff183' : '#67ffdd';

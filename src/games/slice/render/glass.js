@@ -1,6 +1,7 @@
 import { lotusRim, drawLotus } from './lotus.js';
 import { band } from './vessel.js';
 import { reactorRim, drawReactor } from './reactor.js';
+import { basketRim, drawBasket } from './pawBasket.js';
 import { lanternRim, lanternView, drawLanternTray } from './lanternTray.js';
 import { oval, finish } from '../../../utils/canvas.js';
 
@@ -64,6 +65,7 @@ export function drawGlassBase(ctx, v, theme, energy = resting) {
         ctx.lineJoin = 'round';
         if (theme === 'lantern') drawLanternTray(ctx, v, energy);
         else if (theme === 'jade') drawLotus(ctx, v, energy);
+        else if (theme === 'meadow') drawBasket(ctx, v);
         else drawReactor(ctx, v, energy);
         ctx.restore();
         return;
@@ -144,6 +146,11 @@ export function drawGlassFront(ctx, v, theme, energy = resting) {
         ctx.translate(0, y);
         if (theme === 'lantern') {
             lanternRim(ctx, v, energy);
+            ctx.restore();
+            return;
+        }
+        if (theme === 'meadow') {
+            basketRim(ctx, v, energy);
             ctx.restore();
             return;
         }

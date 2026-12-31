@@ -1,6 +1,7 @@
 import { center } from './layout.js';
 import { glint, drawMotif } from './motifBurst.js';
 import { blastPalettes } from './themeBurst.js';
+import { paw, daisy } from './meadowBurst.js';
 import { line, oval, finish, gradient } from '../../../utils/canvas.js';
 
 const neutral = ['#527083', '#92ced9', '#ecffff'];
@@ -184,6 +185,35 @@ function spray(ctx, event, route, local, jade) {
     }
 }
 
+// 落地在草坪留下爪印。连爆时从爪印周围长出一簇雏菊，沿实际触发方向依次绽开。
+function meadow(ctx, event, route, local) {
+    const { tx, ty, phase } = route;
+    const { force, glaze } = event;
+    const t = local / (event.life - route.delay);
+    const grow = clamp(local * 5);
+    const size = (0.51 + 0.19 * force) * grow;
+    if (!size) return;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, (1 - t) * 2.3);
+    ctx.translate(tx, ty);
+    ctx.rotate(phase * 0.27);
+    ctx.scale(size, size);
+    paw(ctx, glaze[1]);
+    const count = force >= 1 ? 4 : 0;
+    for (let i = 0; i < count; i++) {
+        const q = clamp((local - i * 0.061) * 4.5);
+        if (!q) continue;
+        ctx.rotate(turn / count);
+        ctx.save();
+        ctx.translate(18 + 13 * q, 4 * Math.sin(phase + t * 7));
+        ctx.rotate(t * 2);
+        ctx.scale(q, q);
+        daisy(ctx, i % 2 ? '#fff4ca' : glaze[1]);
+        ctx.restore();
+    }
+    ctx.restore();
+}
+
 function circuit(ctx, event, route, local) {
     const { tx, ty, sx, sy, trace, bendX, bendY, edgeX, edgeY } = route;
     const { x, y, force, glaze } = event;
@@ -272,7 +302,8 @@ export function createResonance(theme) {
                 if (metal) circuit(ctx, p, ray, local);
                 if (local < 0) continue;
                 if (!metal) {
-                    spray(ctx, p, ray, local, jade);
+                    if (theme === 'meadow') meadow(ctx, p, ray, local);
+                    else spray(ctx, p, ray, local, jade);
                     const air =
                         Math.sin((Math.PI * local) / (p.life - ray.delay)) *
                         Math.min(1, 0.16 + 0.28 * p.force);

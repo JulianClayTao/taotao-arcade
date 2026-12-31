@@ -10,7 +10,7 @@ test('在图谱里练习换点、取消和双龙觉醒，退出后原局与收�
     advance(1700);
     const target = frame.items.find((p) => p.tile.id === 23);
     tap(target.x, target.y);
-    advance(380);
+    advance(530);
     const before = frame.items.map((p) => [p.tile.id, p.x, p.y, p.index]);
     const record = structuredClone(frame.saved);
     tap(52, 69);

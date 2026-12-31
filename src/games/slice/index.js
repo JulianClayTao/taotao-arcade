@@ -1,4 +1,4 @@
-import { animate, pressItem, createTurn, drawFlights } from './render/turn.js';
+import { animate, pressItem, createTurn, drawFlights, launchFlight } from './render/turn.js';
 import {
     hint,
     setup,
@@ -9,13 +9,22 @@ import {
     previewBlast
 } from './utils/board.js';
 import { drawRelay } from './render/blast.js';
-import { lobbyAt, drawLobby, nextTheme, drawWelcome, clubButtonStyle } from './render/lobby.js';
+import {
+    lobbyAt,
+    drawLobby,
+    nextTheme,
+    drawWelcome,
+    themeDirection,
+    clubButtonStyle
+} from './render/lobby.js';
 import { newFusion } from './utils/fusion.js';
 import { levels, videoSeconds } from './config/levels.js';
 import { themes } from './config/themes.js';
+import { createImpact } from './render/impact.js';
 import { tools, toolX, center, measure, positions, platePoint } from './render/layout.js';
 import { deal, peek, revealTime, lightReveal, lightGlimpse } from './render/reveal.js';
 import { advance, progress, newMission } from './utils/mission.js';
+import { atMidnight, readNewYear } from './utils/newYear.js';
 import { recordRun, seenItems, updateBest, readRecords } from './utils/records.js';
 import { jadeAim, aimStart, choosePoint } from './render/jadeAim.js';
 import { createProduce } from './render/produce.js';
@@ -23,6 +32,7 @@ import { createShatter } from './render/shatter.js';
 import { drawFruitHud } from './render/fruitHud.js';
 import { castDelta, startCast, advanceCast } from './render/jadeCast.js';
 import { createShowcase } from './render/showcase.js';
+import { createYearShow } from './render/yearShow.js';
 import { createJadeAudio } from './utils/jadeAudio.js';
 import { effectTitle } from './utils/jadePower.js';
 import { game } from '../../config/games.js';
@@ -33,12 +43,14 @@ import { recoveryAt, fruitMenuAt, drawRecovery, drawFruitMenu } from './render/f
 import { createResonance } from './render/resonance.js';
 import { meterHit, drawCharge } from './render/skillBook.js';
 import { createFruitBurst } from './render/fruitBurst.js';
-import { ease, drawOpening, drawOrchard, drawFruitTip } from './render/fruitScene.js';
+import { ease, drawOpening, drawOrchard, displayPoint, drawFruitTip } from './render/fruitScene.js';
 import { createLanternSky } from './render/lanternSky.js';
 import { createGameSave } from './services/gameSave.js';
 import { shareCard } from './services/shareCard.js';
 import { saveChallenge } from './utils/challengeSave.js';
 import { ageBadgeKey, createThemeImages } from './services/themeImages.js';
+
+const pausedScreens = new Set(['paused', 'levels', 'revived', 'confirmRestart', 'confirmHome']);
 
 export function createGame(
     storage,
@@ -50,7 +62,10 @@ export function createGame(
     rewarded,
     openLobby,
     sharing,
-    createFruitMeshes
+    createMusic,
+    createFruitMeshes,
+    trial,
+    yearPreview
 ) {
     // 旧十关存档保留已通过入门关的进度。
     const savedLevel = (n) => (Number.isInteger(n) && n > 0 ? 1 : 0);
@@ -59,21 +74,24 @@ export function createGame(
     const { saved, checkpoint } = gameSave;
     const record = saved?.concealed;
     const stats = readRecords(saved?.fruitStats);
-    let theme = preview || 'orchard';
+    let theme = trial?.theme || preview || (yearPreview ? 'lantern' : 'orchard');
     if (!openLobby && saved?.fruitStats && Object.keys(themes).includes(saved.theme)) {
         theme = saved.theme;
     }
     // 分享链接只能选主题。正在进行的挑战始终按本机存档恢复。
-    if (!openLobby && Object.keys(themes).includes(sharing?.launchTheme)) {
+    if (!trial && !openLobby && Object.keys(themes).includes(sharing?.launchTheme)) {
         theme = sharing.launchTheme;
     }
     if (checkpoint) theme = checkpoint.state.theme;
     const state = {
         stats,
+        knock: null,
+        lobbyTime: 0,
+        year: readNewYear(saved?.newYear2027),
         canShare: typeof sharing?.open === 'function',
         panel: null,
         bookPreview: null,
-        home: !checkpoint && !!(openLobby || record),
+        home: !checkpoint && !!(openLobby || record || yearPreview),
         entering: null,
         recorded: false,
         saveFailed: false,
@@ -90,6 +108,9 @@ export function createGame(
         video: null,
         adMessage: '',
         muted: saved?.muted === true,
+        // 旧版只有音效开关，已静音的玩家升级后仍保持安静。
+        musicMuted:
+            typeof saved?.musicMuted === 'boolean' ? saved.musicMuted : saved?.muted === true,
         unlocked: saved?.challenge && !checkpoint ? 0 : savedLevel(record?.unlocked),
         left: null,
         started: false,
@@ -103,12 +124,23 @@ export function createGame(
         intro: false,
         guide: null,
         notice: '',
-        // 挑战失败后保留原盘面展示结算，重开和读档都从第一关开始。
+        // 满槽或超时保留挑战关，通关或主动放弃才回到初试。
         get restartLevel() {
             return Math.min(this.board.level, this.unlocked);
         }
     };
     const sound = createJadeAudio(createSound, state.theme);
+    const impact = createImpact(play);
+    const year = createYearShow(
+        state,
+        yearPreview,
+        storage,
+        createCanvas,
+        play,
+        vibrate,
+        sound.stop,
+        save
+    );
     const showcase = createShowcase(state, storage, createCanvas, play, vibrate, sound.stop);
     let cast = null;
     let fx = createEffects();
@@ -116,8 +148,9 @@ export function createGame(
     let viewport;
     let tapTime = -Infinity;
     let lobbyPress = null;
+    let slide = null;
     // 带主题参数的试玩链接直接进大厅。正常冷启动显示一次，切回前台不重复展示。
-    let welcome = !openLobby;
+    let welcome = !trial && !openLobby && !yearPreview;
     let welcomeTime = 0;
     let ageOpen = false;
     const history = [];
@@ -127,6 +160,9 @@ export function createGame(
     let spin = 0;
     let pressed = null;
     let unlockedAudio = false;
+    let music;
+    let musicVolume = 0;
+    let musicRetryAt = 0;
     let art;
     const artSource = createThemeImages(loadImage);
     const images = artSource.images;
@@ -157,7 +193,13 @@ export function createGame(
     function save(critical = false) {
         lastSave = Date.now();
         // 临时挑战只更新设置和战绩，主备槽始终保留原局的盘面、计时和解锁进度。
-        const data = { ...saved, fruitStats: stats, muted: state.muted };
+        const data = {
+            ...saved,
+            fruitStats: stats,
+            muted: state.muted,
+            musicMuted: state.musicMuted
+        };
+        if (state.year.badges.length || state.year.witness) data.newYear2027 = state.year;
         if (!state.parkedTheme) {
             data.challenge = saveChallenge(state, spin, history);
             data.theme = state.theme;
@@ -168,7 +210,44 @@ export function createGame(
         saveRetries = written ? 0 : saveRetries + 1;
     }
 
+    function backgroundVolume() {
+        if (!unlockedAudio || state.musicMuted || welcome || ageOpen || !art) return 0;
+        if (state.video || pausedScreens.has(state.screen)) return 0;
+        const showVolume = year.musicVolume;
+        if (showVolume !== undefined) return showVolume;
+        // 试听、合技和通关时给物件声及庆典声留出空间。
+        if (cast || showingSkills() || state.panel === 'book') return 0.09;
+        if (state.home && state.entering === null) return 0.28;
+        return 0.17;
+    }
+
+    function syncMusic(gesture = false) {
+        if (!createMusic || disposed) return;
+        if (!music && !gesture) return;
+        const volume = backgroundVolume();
+        if (!volume) {
+            stopMusic();
+            return;
+        }
+        // 前台被系统打断后，下一次手势即可续播。分包加载失败仍按原间隔重试。
+        if (volume === musicVolume) {
+            if (!gesture) return;
+            if (Date.now() < musicRetryAt && !music?.interrupted?.()) return;
+        }
+        music ??= createMusic(game.music);
+        musicVolume = volume;
+        musicRetryAt = Date.now() + 10000;
+        music.play(volume);
+    }
+
+    function stopMusic() {
+        if (!musicVolume) return;
+        musicVolume = 0;
+        music.pause();
+    }
+
     function play(name, value, kind) {
+        if (name === 'lastPulse' && !unlockedAudio) return;
         if (!welcome && !ageOpen && !state.muted) sound.play(name, value, kind);
     }
 
@@ -178,6 +257,7 @@ export function createGame(
     }
 
     function resetMotion() {
+        impact.reset();
         fx.clear();
         art?.resonance?.clear();
         cast = null;
@@ -195,11 +275,11 @@ export function createGame(
         shuffleTime = -1;
     }
 
-    function begin(level) {
+    function begin(level, opening) {
         resetMotion();
         history.length = 0;
-        state.board = setup(level);
-        spin = Math.random() * Math.PI * 2;
+        state.board = opening?.board ?? setup(level);
+        spin = opening?.spin ?? Math.random() * Math.PI * 2;
         state.recorded = false;
         updateLayout();
         state.pouring = 0;
@@ -219,7 +299,7 @@ export function createGame(
         state.adMessage = '';
         state.video = null;
         state.intro = level === 0;
-        state.guide = levels[level].opening?.[0] ?? null;
+        state.guide = opening?.guide ?? levels[level].opening?.[0] ?? null;
     }
 
     function snapshot() {
@@ -252,19 +332,19 @@ export function createGame(
         play('lucky');
     }
 
-    function exitChallenge(home) {
+    function exitChallenge(home, nextLevel = 0) {
         const challenge = state.board.level === 1;
         if (challenge) {
             // 动画中放弃时，成绩与完成上一手的盘面保持一致。
             if (state.turn) Object.assign(state, history[history.length - 1]);
             recordRun(state);
-            state.unlocked = 0;
+            state.unlocked = nextLevel;
         }
         state.home = home;
         if (home) artSource.prefetch(state.theme);
         state.entering = null;
-        begin(0);
-        save(challenge);
+        begin(nextLevel);
+        save(challenge || nextLevel === 1);
         if (!home) play('select');
     }
 
@@ -282,7 +362,6 @@ export function createGame(
             state.canRevive = state.revival.match.length > 0;
         }
         if (state.board.level > 0) {
-            state.unlocked = 0;
             if (!state.canRevive) recordRun(state);
             save(true);
         }
@@ -380,6 +459,7 @@ export function createGame(
         state.screen = 'video';
         state.adMessage = '';
         sound.stop();
+        stopMusic();
         if (state.demo) return;
         let result;
         try {
@@ -420,13 +500,41 @@ export function createGame(
         else produce = createProduce(createCanvas, art, createFruitMeshes);
     }
 
-    function changeTheme(theme) {
+    function pickDisplay(p) {
+        const point = displayPoint(layout, p);
+        return produce.pick(state.board, point.x, point.y);
+    }
+
+    function advanceSlide(dt) {
+        if (lobbyPress?.drag) return { offset: lobbyPress.drag };
+        if (!slide) return null;
+        const duration = slide.from ? 0.56 : 0.22;
+        if (!loadingTheme) slide.progress += dt / duration;
+        const { progress, direction, start } = slide;
+        if (progress >= 1) {
+            slide = null;
+            return null;
+        }
+        if (!slide.from) return { offset: start * (1 - ease(progress)) };
+        const settle = Math.sin(Math.PI * ease((progress - 0.66) / 0.34));
+        const travel = ease(progress / 0.8);
+        const offset = (direction * 390 + start) * (1 - travel) - direction * 8 * settle;
+        return { ...slide, offset, settle };
+    }
+
+    function changeTheme(theme, start = 0) {
         if (!artSource.ready.has(theme)) {
-            loadArt(theme);
+            slide = start ? { start, progress: 0 } : null;
+            loadArt(theme, start);
             return;
         }
         const switching = theme !== state.theme;
         if (switching) {
+            state.knock = null;
+            if (art && state.home && !state.parkedTheme) {
+                const direction = themeDirection(state.theme, theme);
+                slide = { from: art, direction, start, progress: 0 };
+            }
             state.theme = theme;
             fx.clear();
             fx = createEffects();
@@ -459,7 +567,15 @@ export function createGame(
         state.fusion = newFusion(theme);
         state.screen = null;
         updateLayout();
-        play('select');
+        if (year.active && yearPreview) {
+            slide = null;
+            year.open(false);
+            return;
+        }
+        if (slide?.from) {
+            play('themeSlide', slide.direction);
+            vibrate?.(7);
+        }
         save();
     }
 
@@ -525,7 +641,7 @@ export function createGame(
     }
 
     function idleLobby() {
-        if (!art || loadingTheme || welcome || ageOpen) return false;
+        if (!art || loadingTheme || welcome || ageOpen || year.active) return false;
         return state.home && !state.panel && !state.screen && state.entering === null;
     }
 
@@ -547,12 +663,9 @@ export function createGame(
             if (state.board.level === 1 && active) {
                 previousScreen = state.screen;
                 state.screen = id === 'home' ? 'confirmHome' : 'confirmRestart';
-            } else if (state.board.level === 0 && id === 1 && state.unlocked) {
-                begin(1);
-                save();
-                play('select');
             } else {
-                exitChallenge(id === 'home');
+                const level = id === 'restart' ? state.restartLevel : id;
+                exitChallenge(id === 'home', level === 1 ? state.unlocked : 0);
             }
         } else if (id === 'revive') showVideo();
         else if (id === 'skip') cancelVideo();
@@ -570,6 +683,9 @@ export function createGame(
             play('select');
             save();
             notice(state.muted ? '已关闭音效' : '已开启音效');
+        } else if (id === 'music') {
+            state.musicMuted = !state.musicMuted;
+            save();
         } else if (id === 'levels') {
             if (state.board.level === 1 && state.screen === 'paused') return;
             previousScreen = state.screen;
@@ -593,18 +709,18 @@ export function createGame(
 
     function selectTile(tile, result) {
         state.notice = '';
+        // 按点选前的槽位数升调，盲选延迟到揭晓时再播放。
+        const held = state.board.tray.filter((item) => item.kind === tile.kind).length;
         if (tile.hidden) {
             state.guide = null;
             state.intro = false;
-            state.reveal = { tile, result, age: 0 };
+            state.reveal = { tile, result, age: 0, held };
             play('blind');
             vibrate?.(9);
             return;
         }
         const p = platePoint(tile, layout);
         fx.emit('select', p.x, p.y, tile.kind);
-        // 只从揭晓后的槽位取数，撤回和补对后不需要维护另一份连点状态。
-        const held = state.board.tray.filter((item) => item.kind === tile.kind).length;
         play('select', held, tile.kind);
         vibrate?.([5, 9, 13][held]);
         collect(tile, result);
@@ -616,8 +732,7 @@ export function createGame(
         state.guide = state.revivePath[0] ?? null;
         state.intro = false;
         if (!result.steps[0].pair.length) {
-            const mate = board.tray.find((other) => other.kind === tile.kind);
-            flights.push({ tile, age: 0, mate: mate?.id });
+            launchFlight(flights, tile, board.tray, layout);
             state.board = result.board;
             trackMission(result);
             if (follows) {
@@ -668,7 +783,14 @@ export function createGame(
             fx.emit('break', x, y, tile.kind);
             return;
         }
+        if (type === 'collapse') {
+            fx.emit('bump', x, y + 12, 9, 0.86);
+            play('pileRush', index);
+            vibrate?.(11);
+            return;
+        }
         if (type === 'drop') {
+            impact.land(x, y, index);
             // 散落时可能先触地再揭晓，统一按力度发声。入槽仍保留物件音色。
             play('land', index);
             return;
@@ -690,9 +812,17 @@ export function createGame(
             play('combo', index);
             return;
         }
+        if (type === 'contact') {
+            const clutch = index === 1 && state.turn.clutch;
+            play('bodyKnock', clutch ? 3 : index);
+            vibrate?.(clutch ? 42 : 16 + index * 6);
+            return;
+        }
         if (type === 'impact') {
             if (!skillSound || state.theme !== 'lantern') resonate(x, y, tile.kind, index);
-            const strong = index > 1;
+            const clutch = index === 1 && state.turn.clutch;
+            const strong = index > 1 || clutch;
+            impact.strike(x, y, index, clutch);
             const bonus = 100 * index * index;
             state.score += bonus;
             state.best = Math.max(state.best, index);
@@ -700,8 +830,7 @@ export function createGame(
             fx.emit('combo', x, Math.max(169, y), tile.kind, index);
             if (!skillSound) play(strong ? 'slam' : 'hit', index, tile.kind);
             collectSkill();
-            shake = 4.5 + index * 1.5;
-            vibrate?.(16 + index * 6);
+            shake = clutch ? 9 : 4.5 + index * 1.5;
             return;
         }
         if (type !== 'sweep') fx.emit(type, x, y, tile.kind, index);
@@ -762,15 +891,23 @@ export function createGame(
             }
         }
         ctx.save();
-        if (shake > 0.08) {
-            ctx.translate(shake * Math.cos(time * 105), shake * Math.sin(time * 85));
-            shake *= Math.exp(-dt * 14);
-        }
-        if (frame.charge) {
-            ctx.translate(frame.center.x, frame.center.y);
-            const zoom = 1 + 0.03 * frame.charge ** 2;
-            ctx.scale(zoom, zoom);
-            ctx.translate(-frame.center.x, -frame.center.y);
+        let camera;
+        if (frame.charge || shake > 0.08) {
+            camera = { x: 0, y: 0, zoom: 1 };
+            if (shake > 0.08) {
+                camera.x = shake * Math.cos(time * 105);
+                camera.y = shake * Math.sin(time * 85);
+                shake *= Math.exp(-dt * 14);
+            }
+            if (frame.charge) {
+                const scale = turn.clutch && !turn.index ? 0.055 : 0.026 + 0.006 * turn.index;
+                const push = scale * frame.charge ** 2;
+                camera.zoom += push;
+                camera.x -= frame.center.x * push;
+                camera.y -= frame.center.y * push;
+            }
+            ctx.translate(camera.x, camera.y);
+            ctx.scale(camera.zoom, camera.zoom);
         }
         drawOrchard(
             ctx,
@@ -783,8 +920,10 @@ export function createGame(
             pressed?.preview,
             frame.focus,
             dt,
-            scene
+            scene,
+            camera
         );
+        impact.draw(ctx, state, layout, dt, frame);
         if (frame.relay) drawRelay(ctx, poses, frame.relay);
         if (state.reveal) lightReveal(ctx, state.reveal);
         if (frame.memory) lightGlimpse(ctx, frame.memory);
@@ -833,7 +972,9 @@ export function createGame(
         drawCharge(ctx, state, layout, art, scene);
         drawFruitTip(ctx, state, layout, pressed?.preview, frame.memory, scene);
         if (dt > 0) {
-            const effectTime = turn ? dt * 0.81 : dt;
+            // 只拉长爆破碎片与对应的材质尾声，技能节拍、输入和倒计时仍用真实时间。
+            let effectTime = dt;
+            if (turn?.bodies) effectTime *= turn.clutch && !turn.index ? 0.6 : 0.7;
             sound.advance(effectTime);
             fx.draw(ctx, effectTime, art.produce);
         }
@@ -871,12 +1012,13 @@ export function createGame(
     function lobbyButton(p) {
         if (welcome || ageOpen) return welcomeAt(p.x, p.y, layout.height, ageOpen);
         if (state.panel) return bookAt(state, layout, p.x, p.y);
-        return lobbyAt(p.x, p.y, layout.height, state.parkedTheme, state.canShare);
+        return lobbyAt(p.x, p.y, layout.height, state.parkedTheme);
     }
 
     function lobbyInput(event) {
         if (state.entering !== null) return true;
         if (event.type === 'cancel') {
+            if (lobbyPress?.drag) slide = { start: lobbyPress.drag, progress: 0 };
             lobbyPress = null;
             return true;
         }
@@ -903,48 +1045,93 @@ export function createGame(
         const p = local(event.x, event.y);
         if (event.type === 'down') {
             unlockedAudio = true;
-            lobbyPress = { ...p, id: lobbyButton(p), time };
-            if (lobbyPress.id === 'pop') {
-                lobbyPress.item = produce.pick(state.board, p.x, p.y);
+            const id = lobbyButton(p);
+            if (!id?.startsWith('knock')) state.knock = null;
+            const swipe =
+                !state.parkedTheme &&
+                !state.panel &&
+                (id === 'pop' ||
+                    id === 'prev' ||
+                    id === 'next' ||
+                    Object.prototype.hasOwnProperty.call(themes, id));
+            lobbyPress = { ...p, id, time, swipe, drag: 0 };
+            if (id === 'pop' && !slide) {
+                lobbyPress.item = pickDisplay(p);
                 if (lobbyPress.item) play('press', 0, lobbyPress.item.index);
             }
             return true;
         }
-        if (event.type === 'move' && lobbyPress?.id === 'share') {
-            if (lobbyButton(p) !== 'share') lobbyPress = null;
+        if (event.type === 'move' && lobbyPress) {
+            if (!lobbyPress.swipe) return true;
+            const dx = p.x - lobbyPress.x;
+            const dy = p.y - lobbyPress.y;
+            if (Math.abs(dx) > 8 && Math.abs(dx) > Math.abs(dy)) {
+                lobbyPress.item = null;
+                lobbyPress.dragging = true;
+                slide = null;
+            }
+            if (lobbyPress.dragging) lobbyPress.drag = 124 * Math.tanh(dx / 155);
             return true;
         }
         if (event.type !== 'up' || !lobbyPress) return false;
         const origin = lobbyPress;
         lobbyPress = null;
-        let id = origin.id;
+        const id = origin.id;
         const dx = p.x - origin.x;
-        if (welcome || ageOpen || id === 'age' || id === 'share') {
+        if (welcome || ageOpen || id === 'age') {
             if (id !== lobbyButton(p) || Math.hypot(dx, p.y - origin.y) > 12) return true;
-            if (id === 'share') action(id);
-            else if (id === 'age') ageOpen = true;
+            if (id === 'age') ageOpen = true;
             else if (id === 'back') ageOpen = false;
             else if (id === 'enter') welcome = false;
             return true;
         }
-        if (!state.panel && Math.abs(dx) > 46) {
-            if (state.parkedTheme) return true;
-            id = dx > 0 ? 'prev' : 'next';
-        } else if (id !== lobbyButton(p)) return false;
-        if (!id) return false;
+        const distance = Math.abs(dx);
+        const dy = Math.abs(p.y - origin.y);
+        // 轻甩与慢拖都可翻页，纵向划动、拖回原位和取消不触发物件或按钮。
+        const quick = time - origin.time < 0.205 && distance > 28;
+        if (origin.swipe && distance > dy * 1.3 && (distance > 48 || quick)) {
+            changeTheme(nextTheme(state.theme, dx > 0 ? -1 : 1), origin.drag);
+            return true;
+        }
+        if (origin.dragging || Math.max(distance, dy) > 15) {
+            if (origin.drag) slide = { start: origin.drag, progress: 0 };
+            return true;
+        }
+        if (!id || id !== lobbyButton(p)) return false;
+        if (id.startsWith('knock')) {
+            slide = null;
+            year.knock(id, time);
+            return true;
+        }
+        if (id === 'souvenir') {
+            year.open(state.year.witness && !state.year.badges.length, false, true);
+            return true;
+        }
+        if (id === 'next' || id === 'prev') {
+            changeTheme(nextTheme(state.theme, id === 'next' ? 1 : -1));
+            return true;
+        }
+        if (Object.prototype.hasOwnProperty.call(themes, id)) {
+            if (state.theme !== id) changeTheme(id);
+            else {
+                tapTime = time;
+                play('select');
+            }
+            return true;
+        }
+        if (id === 'pop' && slide) return true;
+        slide = null;
         if (id === 'start') {
             state.entering = 0;
             state.notice = '';
             play('launch');
             vibrate?.(9);
-        } else if (id === 'sound' || id === 'skills') action(id);
+        } else if (id === 'sound' || id === 'music' || id === 'skills') action(id);
         else if (id === 'restore') changeTheme(state.parkedTheme);
-        else if (id === 'next' || id === 'prev')
-            changeTheme(nextTheme(state.theme, id === 'next' ? 1 : -1));
         else if (id === 'pop') {
             tapTime = time;
             // 大厅可提前试爆任一陈列品，只取画面中的编号，避免读到包裹内的物件。
-            const kind = origin.item?.index ?? produce.pick(state.board, p.x, p.y)?.index ?? 4;
+            const kind = origin.item?.index ?? pickDisplay(p)?.index ?? 4;
             play('pop', 0, kind);
             const preview = fx.emit('listen', p.x, p.y, kind, 0.45);
             if (preview.type === 'hit') resonate(p.x, p.y, kind, 1);
@@ -976,6 +1163,26 @@ export function createGame(
     function drawHome(ctx, dt) {
         time += dt;
         sound.advance(dt);
+        // 从对局返回或切换展台后，按本次停留时间轮播彩蛋提示。
+        const idle = !slide && idleLobby();
+        state.lobbyTime = idle ? state.lobbyTime + dt : 0;
+        if (state.knock && time - state.knock.time > 3) state.knock = null;
+        if (!lobbyPress && idle) year.checkClock(Date.now());
+        if (year.active) {
+            year.draw(ctx, layout, art, produce, time, dt);
+            drawSaveWarning(ctx);
+            if (loadingTheme || (failure && time < noticeUntil)) {
+                label(
+                    ctx,
+                    loadingTheme ? '正在加载主题…' : state.notice,
+                    center,
+                    67,
+                    15,
+                    '#fff3cd'
+                );
+            }
+            return true;
+        }
         if (state.entering !== null) {
             state.entering += dt;
             if (state.entering - dt < 0.85 && state.entering >= 0.85) {
@@ -984,6 +1191,7 @@ export function createGame(
             }
         }
         const t = state.entering || 0;
+        const motion = advanceSlide(dt);
         drawOpening(
             ctx,
             layout,
@@ -994,17 +1202,21 @@ export function createGame(
             state.entering,
             Math.min(1, (time - tapTime) / 0.7),
             dt,
-            lobbyPress
+            { press: lobbyPress, motion }
         );
         if (t > 1.08) {
             ctx.save();
             ctx.globalAlpha = ease((t - 1.08) / 0.44);
             drawFruitHud(ctx, state, layout, art.logo);
+            drawCharge(ctx, state, layout, art);
             ctx.restore();
         }
         const previewing = state.panel === 'book';
         if (!previewing) fx.draw(ctx, dt, art.produce);
-        if (t < 0.34) drawLobby(ctx, state, layout, art, time, 1 - ease(t / 0.34));
+        if (t < 0.34) {
+            const active = lobbyPress?.dragging ? null : lobbyPress?.id;
+            drawLobby(ctx, state, layout, art, time, 1 - ease(t / 0.34), active, motion?.settle);
+        }
         if (previewing && state.bookPreview) {
             return fx.draw(ctx, dt, art.produce, state.theme === 'lantern' ? 0.68 : 0.8);
         }
@@ -1068,12 +1280,31 @@ export function createGame(
         return true;
     }
 
-    function input(event) {
+    function handleInput(event) {
         if (loadingTheme) return false;
         if (!art) return recoveryInput(event);
-        if (welcome || ageOpen) return lobbyInput(event);
+        if (welcome || ageOpen) {
+            const entering = welcome;
+            const handled = lobbyInput(event);
+            // 新玩家跨年时先进入空闲大厅，任何正在恢复的挑战都优先原局。
+            if (
+                entering &&
+                !welcome &&
+                !checkpoint &&
+                !state.year.witness &&
+                atMidnight(Date.now())
+            ) {
+                state.home = true;
+            }
+            return handled;
+        }
         if (state.saveFailed && event.type === 'down' && saveButton(local(event.x, event.y))) {
             save(true);
+            return true;
+        }
+        if (year.active) {
+            const theme = year.input(event, layout, local(event.x, event.y), art, produce);
+            if (theme) changeTheme(theme);
             return true;
         }
         if (showingSkills()) {
@@ -1192,12 +1423,17 @@ export function createGame(
         }
     }
 
-    if (!checkpoint) begin(state.home ? 0 : Math.min(savedLevel(record?.level), state.unlocked));
+    if (trial) {
+        state.home = false;
+        state.unlocked = 1;
+        begin(1, trial);
+    } else if (!checkpoint)
+        begin(state.home ? 0 : Math.min(savedLevel(record?.level), state.unlocked));
 
     // 续局只陈列初始物件，避免提前显示第二关盘面或把收集槽带入开场动画。
     const displayBoard = welcome && checkpoint ? setup(0, () => 0) : null;
 
-    async function loadArt(theme) {
+    async function loadArt(theme, start = 0) {
         if (loadingTheme || disposed) return;
         loadingTheme = theme;
         failure = '';
@@ -1208,11 +1444,12 @@ export function createGame(
             await artSource.load(theme);
             if (disposed) return;
             stage = '画面初始化';
-            changeTheme(theme);
+            changeTheme(theme, start);
         } catch (error) {
             if (disposed) return;
             failure = error?.detail || stage + ' · ' + themes[theme].name;
             console.warn(game.title + '载入失败', failure, error?.cause ?? error);
+            slide = start ? { start, progress: 0 } : null;
             art = previous;
             state.theme = previousTheme;
             if (art) {
@@ -1244,6 +1481,8 @@ export function createGame(
         await loadArt(state.theme);
     }
 
+    if (yearPreview === 'friends') year.open(false, false, true);
+    else if (yearPreview) year.open(yearPreview === 'midnight', true);
     loadInitialArt();
     const stopSharing = sharing?.subscribe?.(currentShare);
 
@@ -1259,9 +1498,18 @@ export function createGame(
         get backdrop() {
             return art?.hall;
         },
-        input,
+        input(event) {
+            const handled = handleInput(event);
+            // 菜单可能在按下时已处理完动作，松手仍是移动浏览器允许起播的手势。
+            if (event.type === 'up' || (handled && event.type === 'key')) {
+                unlockedAudio = true;
+                syncMusic(true);
+            }
+            return handled;
+        },
         resize(view) {
             viewport = view;
+            year.release();
             updateLayout();
             if (state.saveFailed) save(true);
 
@@ -1278,6 +1526,7 @@ export function createGame(
             if (!art) return offerOrchard() ? recoveryAt(layout, p) !== null : !!failure;
             if (welcome || ageOpen) return lobbyButton(p) !== null;
             if (saveButton(p)) return true;
+            if (year.active) return year.hit(layout.height, p);
             if (showingSkills()) return !!showcase.hit(layout, p);
             if (state.home) return state.entering === null && lobbyButton(p) !== null;
             if (menuAt(p) !== null) return true;
@@ -1306,6 +1555,7 @@ export function createGame(
                 if (failure) label(ctx, failure, center, layout.height * 0.5 + 38, 15, '#c4d5e4');
                 return false;
             }
+            syncMusic();
             art.energy.time = time;
             art.energy.festival *= Math.exp(-elapsed * 0.0035);
             art.energy.power *= Math.exp(-elapsed * 0.0035);
@@ -1334,10 +1584,7 @@ export function createGame(
                 if (state.video.age >= videoSeconds) finishVideo(state.video, 'completed');
             }
             const paused =
-                ['paused', 'levels', 'revived', 'confirmRestart', 'confirmHome'].includes(
-                    state.screen
-                ) ||
-                (state.screen === 'video' && !state.demo);
+                pausedScreens.has(state.screen) || (state.screen === 'video' && !state.demo);
             const dt = paused ? 0 : elapsed * 0.001;
             time += dt;
             if (time > noticeUntil) state.notice = '';
@@ -1346,7 +1593,10 @@ export function createGame(
             return !paused || retrying;
         },
         suspend() {
+            year.release();
+            stopMusic();
             sound.stop();
+            slide = null;
             lobbyPress = null;
             pressed = null;
             state.reviveReady = false;
@@ -1360,6 +1610,7 @@ export function createGame(
         },
         dispose() {
             disposed = true;
+            music?.dispose();
             stopSharing?.();
             artSource.dispose();
             produce?.dispose();

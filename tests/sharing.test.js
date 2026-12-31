@@ -1,11 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { openSlice } from './utils/sliceHost.js';
+import { openSlice, introRoute } from './utils/sliceHost.js';
 import { createSharing } from '../src/platforms/wechatShare.js';
 import { shareCard } from '../src/games/slice/services/shareCard.js';
 
-test('微信菜单与大厅共用当前主题，松手才调起选择会话，不携带存档和身份', async (t) => {
+// 沿开局提示先收三对，第七件选另一种水果，实际进入没有视频复活的结算页。
+async function loseInOrchard(t, sharing) {
+    const host = await openSlice(t, null, { sharing });
+    const { tap, advance, frame, replay } = host;
+    tap(195, 530);
+    advance(1800);
+    replay(introRoute.slice(0, 6));
+    advance(500);
+    const seventh = frame.items.find((item) => item.tile.id === 9);
+    tap(seventh.x, seventh.y);
+    advance(1600);
+    assert.ok(frame.labels.includes('七槽已满'));
+    return host;
+}
+
+test('微信菜单跟随当前主题，原大厅分享和适龄位置不响应，不携带存档和身份', async (t) => {
     const menu = t.mock.fn();
     const send = t.mock.fn();
     let friend;
@@ -32,7 +47,8 @@ test('微信菜单与大厅共用当前主题，松手才调起选择会话，�
     assert.deepEqual(menu.mock.calls[0].arguments[0].menus, ['shareAppMessage', 'shareTimeline']);
     assert.equal(friend().query, 'kkTheme=jade');
     tap(195, 645);
-    assert.ok(frame.labels.includes('分享'));
+    assert.ok(frame.labels.includes('开始挑战'));
+    assert.ok(!frame.labels.includes('分享'));
     const expected = {
         title: '《咔咔连环嘭》云海玉境，按住第三件玉雕，挑个爆点试试！',
         query: 'kkTheme=jade',
@@ -43,13 +59,15 @@ test('微信菜单与大厅共用当前主题，松手才调起选择会话，�
     assert.equal(timeline().query, expected.query);
     assert.equal(timeline().imagePreviewUrl, expected.imageUrl);
 
-    game.input({ type: 'down', x: 220, y: 34 });
-    game.input({ type: 'move', x: 40, y: 34 });
-    game.input({ type: 'up', x: 220, y: 34 });
-    assert.equal(send.mock.callCount(), 0);
     const before = structuredClone(frame.saved);
-    tap(220, 34);
-    assert.deepEqual(send.mock.calls[0].arguments, [expected]);
+    for (const x of [220, 234, 300]) {
+        assert.equal(game.hit(x, 34), false);
+        game.input({ type: 'down', x, y: 34 });
+        game.input({ type: 'up', x, y: 34 });
+    }
+    advance(100);
+    assert.ok(frame.labels.includes('开始挑战'));
+    assert.equal(send.mock.callCount(), 0);
     assert.deepEqual(frame.saved, before);
 
     game.receiveTheme('__proto__');
@@ -62,7 +80,7 @@ test('微信菜单与大厅共用当前主题，松手才调起选择会话，�
     advance(1750);
     game.receiveTheme('lantern');
     assert.equal(friend().query, 'kkTheme=workshop');
-    assert.equal(send.mock.callCount(), 1);
+    assert.equal(send.mock.callCount(), 0);
     game.dispose();
     assert.deepEqual(api.offShareAppMessage.mock.calls[0].arguments, [friend]);
     assert.deepEqual(api.offShareTimeline.mock.calls[0].arguments, [timeline]);
@@ -86,8 +104,9 @@ test('微信已审核的转发图片成对传递，老版本没有接口时不�
     globalThis.wx = {};
     t.after(() => delete globalThis.wx);
     const sharing = createSharing();
-    const { frame } = await openSlice(t, null, { sharing });
-    assert.ok(!frame.labels.includes('分享'));
+    const { frame } = await loseInOrchard(t, sharing);
+    assert.ok(!frame.labels.includes('分享挑战'));
+    assert.ok(frame.labels.includes('返回大厅'));
     const send = t.mock.fn();
     globalThis.wx.shareAppMessage = send;
     const url = 'https://example.com/card.jpg';
@@ -100,7 +119,7 @@ test('微信已审核的转发图片成对传递，老版本没有接口时不�
     assert.equal(send.mock.calls[1].arguments[0].imageUrl, 'assets/lanternShare.jpg');
 });
 
-test('菜单注册或分享面板不可用不影响游戏，下一次点击仍可重试', async (t) => {
+test('菜单注册失败不影响挑战，结算分享滑出不触发，面板异常后可以重试', async (t) => {
     t.mock.method(console, 'warn', () => {});
     const unavailable = () => {
         throw new Error('当前环境暂不支持');
@@ -115,12 +134,28 @@ test('菜单注册或分享面板不可用不影响游戏，下一次点击仍�
         showToast: unavailable
     };
     t.after(() => delete globalThis.wx);
-    const { tap, frame, advance } = await openSlice(t, null, { sharing: createSharing() });
-    tap(220, 34);
-    assert.ok(frame.labels.includes('开始挑战'));
-    tap(220, 34);
+    const { tap, frame, game, advance } = await loseInOrchard(t, createSharing());
+    assert.ok(frame.labels.includes('分享挑战'));
+    const before = structuredClone(frame.saved);
+    game.input({ type: 'down', x: 257, y: 448 });
+    game.input({ type: 'move', x: 40, y: 448 });
+    game.input({ type: 'up', x: 257, y: 448 });
+    assert.equal(open.mock.callCount(), 0);
+    tap(257, 448);
+    assert.equal(open.mock.callCount(), 1);
+    assert.ok(frame.labels.includes('分享挑战'));
+    tap(257, 448);
     assert.equal(open.mock.callCount(), 2);
-    assert.equal(open.mock.calls[1].arguments[0].query, 'kkTheme=orchard');
+    const card = open.mock.calls[1].arguments[0];
+    assert.deepEqual(card, {
+        title: shareCard({ theme: 'orchard' }, false).title,
+        query: 'kkTheme=orchard',
+        toCurrentGroup: false,
+        imageUrl: 'assets/orchardShare.jpg'
+    });
+    assert.deepEqual(frame.saved, before);
+    tap(133, 448);
+    assert.ok(frame.labels.includes('开始挑战'));
     tap(195, 530);
     advance(1800);
     assert.ok(frame.labels.includes('先收两个西瓜'));

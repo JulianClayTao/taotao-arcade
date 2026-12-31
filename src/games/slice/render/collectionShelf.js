@@ -101,6 +101,16 @@ function festive(ctx, active) {
 }
 
 export const shelves = {
+    meadow: {
+        row: orchard,
+        slot: basket,
+        accent: '#ffda83',
+        ink: '#fff9da',
+        plate: '#186051',
+        edge: '#d3b361',
+        shadow: '#0a322b',
+        radius: 10
+    },
     orchard: {
         row: orchard,
         slot: basket,
@@ -149,7 +159,7 @@ function titleTrim(ctx, theme, color, distance) {
         ctx.save();
         ctx.translate(195 + side * distance, 43);
         ctx.scale(side, 1);
-        if (theme === 'orchard') {
+        if (theme === 'orchard' || theme === 'meadow') {
             for (let i = 0; i < 3; i++) {
                 oval(
                     ctx,

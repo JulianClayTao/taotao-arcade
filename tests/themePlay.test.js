@@ -6,12 +6,26 @@ import { levels, kindCount } from '../src/games/slice/config/levels.js';
 import { skills } from '../src/games/slice/config/skills.js';
 import { themes, introItems } from '../src/games/slice/config/themes.js';
 
-test('四个主题的图谱按配方试招，返回时不写入实战记录', async (t) => {
+const lobbyOrder = ['orchard', 'jade', 'workshop', 'lantern', 'meadow'];
+
+test('森林大厅主角和开场三连使用同一套玩偶编号', () => {
+    const { samples, items } = themes.meadow;
+    assert.deepEqual(
+        samples.map((kind) => items[kind]),
+        ['狗狗', '猫猫', '老虎']
+    );
+    assert.equal(items[3], '牛牛');
+    assert.deepEqual(introItems('meadow'), ['狗狗', '猫猫', '老虎']);
+    const first = new Set([...levels[0].patterns.join('')].map((id) => items[Number(id)]));
+    for (const animal of ['狗狗', '牛牛', '猫猫', '老虎']) assert.ok(first.has(animal));
+});
+
+test('各主题的图谱按配方试招，返回时不写入实战记录', async (t) => {
     const { frame, tap } = await openSlice(t);
-    for (const theme of ['orchard', 'workshop', 'lantern', 'jade']) {
-        if (theme !== 'orchard') tap(299, 469);
+    for (const theme of lobbyOrder) {
+        if (theme !== 'orchard') tap(365, 265);
         const saved = structuredClone(frame.saved);
-        tap(195, 583);
+        tap(151, 635);
         const { names, effects } = skills[theme];
         for (const [i, name] of names.entries()) {
             assert.ok(frame.labels.includes(name));
@@ -28,12 +42,12 @@ test('四个主题的图谱按配方试招，返回时不写入实战记录', as
     }
 });
 
-test('四个主题均可从大厅入场，沿高亮提示三连爆，返回大厅后仅点亮本主题图鉴', async (t) => {
+test('各主题均可从大厅入场，沿高亮提示三连爆，返回大厅后仅点亮本主题图鉴', async (t) => {
     const { frame, game, advance, tap } = await openSlice(t);
     const covers = new Set();
-    for (const theme of ['orchard', 'workshop', 'lantern', 'jade']) {
+    for (const theme of lobbyOrder) {
         const { name, atlas, items, noun, coverAtlas } = themes[theme];
-        if (theme !== 'orchard') tap(299, 469);
+        if (theme !== 'orchard') tap(365, 265);
         assert.ok(frame.labels.includes(name), name);
         assert.equal(frame.atlas, 'assets/' + atlas + '.webp');
         tap(78, 638);
@@ -89,7 +103,7 @@ test('四个主题均可从大厅入场，沿高亮提示三连爆，返回大�
             advance(350);
         }
         // 玉境三连最后还会触发锦鲤透视，等演出与落地完成后再读存档。
-        for (let elapsed = 0; elapsed < 5000; elapsed += 50) {
+        for (let elapsed = 0; elapsed < 6500; elapsed += 50) {
             if (frame.saved.fruitStats.collections[theme].best === 3) break;
             advance(50);
         }
@@ -172,7 +186,7 @@ test('年货图鉴可以反复试放未解锁物件的消除效果，不写入�
     assert.ok(frame.labels.includes('开始挑战'));
 });
 
-test('左切主题后能盲取玉匣，撤回恢复原位和密封外观', async (t) => {
+test('点玉境展台后能盲取玉匣，撤回恢复原位和密封外观', async (t) => {
     const { frame, advance, tap } = await openSlice(t);
     tap(91, 469);
     assert.equal(frame.saved.theme, 'jade');

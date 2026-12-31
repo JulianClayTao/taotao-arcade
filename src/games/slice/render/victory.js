@@ -1,7 +1,9 @@
+import { fillSurface, drawBackdrop } from './layout.js';
 import { gild, crest } from './summon.js';
 import { drawProduce } from './fruitBook.js';
 import { drawRam } from './lanternRam.js';
 import { glint } from './motifBurst.js';
+import { meadowCrest } from './meadowMagic.js';
 import { grades, medals, skills } from '../config/skills.js';
 import { themes } from '../config/themes.js';
 import { game } from '../../../config/games.js';
@@ -128,7 +130,8 @@ function festivalCrest(ctx, art, skill, y, size, time) {
 }
 
 // 庆典与海报使用同一份关卡快照，不因重播、导出或切换窗口重算战绩。
-export function drawVictory(ctx, art, h, show, poster = false) {
+export function drawVictory(ctx, art, layout, show, poster = false) {
+    const h = layout.height;
     const { skill, age, preview } = show;
     const { theme } = art;
     const festival = theme === 'lantern';
@@ -144,12 +147,12 @@ export function drawVictory(ctx, art, h, show, poster = false) {
     ctx.save();
     ctx.globalAlpha = enter(age / 0.55);
     // 动画沿用谢幕时的烟花与夜景。导出的海报单独定格夜景，不推进演出的时钟。
-    if (!festival || poster) ctx.drawImage(art.hall, 0, 0, 390, h);
+    if (!festival || poster) drawBackdrop(ctx, layout, art.hall);
     const sky = gradient(ctx, 0, h, festival ? '#160c3119' : '#050d22f5', dark);
     sky.addColorStop(0.41, dark + (festival ? '66' : 'c2'));
     sky.addColorStop(0.66, festival ? '#320922e6' : '#071023f3');
     ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, 390, h);
+    fillSurface(ctx, layout);
     sparkfall(ctx, age, h, tint);
     fanfare(ctx, festival && poster ? 1.14 : age, h, theme, form);
     const grow = enter((age - 0.13) / 0.76);
@@ -159,6 +162,7 @@ export function drawVictory(ctx, art, h, show, poster = false) {
         const y = cy + 160 * (1 - grow);
         if (!skill) drawProduce(ctx, art.produce, themes[theme].samples[1], 195, y, size * 0.8);
         else if (festival) festivalCrest(ctx, art, skill, y, size, age);
+        else if (theme === 'meadow') meadowCrest(ctx, art, skill, 195, y, size, age);
         else crest(ctx, art, skill, 195, y, size, age * 0.49);
     }
     // 让放射光从标题和技能编号背后淡出，避免海报定格在闪电覆盖文字的一帧。
@@ -260,6 +264,6 @@ export function posterCanvas(createCanvas, art, show) {
     const canvas = createCanvas(1170, 2082);
     const ctx = canvas.getContext('2d');
     ctx.scale(3, 3);
-    drawVictory(ctx, art, 694, { ...show, age: 2.8 }, true);
+    drawVictory(ctx, art, { height: 694 }, { ...show, age: 2.8 }, true);
     return canvas;
 }

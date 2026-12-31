@@ -167,33 +167,35 @@ async function startChallenge(t, rewarded = null) {
     assert.ok(game.tap(358, 19, 1).includes('已暂停'));
     assert.ok(game.tap(195, 384, 1).includes('选择难度'));
     const ready = game.tap(195, 336, 40);
-    assert.ok(ready.includes('剩 129 个'));
+    assert.ok(ready.includes('剩 180 个'));
     assert.ok(ready.includes('05:00'));
     return game;
 }
 
-function assertChallengeReset({ draw, tap, records }, reason) {
+function assertChallengeRetry({ draw, tap, records }, reason) {
     const failed = draw(2);
     assert.ok(failed.includes(reason));
     assert.ok(failed.includes('第 2 关  ·  挑战'));
-    assert.ok(failed.includes('从第一关重来'));
+    assert.ok(failed.includes('重试第二关'));
     assert.ok(!failed.some((line) => line.includes('视频复活')));
-    const progress = () => JSON.parse(records.get(storageKey)).concealed;
-    assert.deepEqual(progress(), { level: 0, unlocked: 0 });
+    const saved = () => JSON.parse(records.get(storageKey));
+    assert.deepEqual(saved().concealed, { level: 1, unlocked: 1 });
 
-    // 失败画面保留本局信息，进入选关和返回都不能解锁挑战关。
-    assert.ok(tap(195, 370, 1).includes('通过第一关后解锁'));
-    assert.ok(tap(195, 336, 1).includes('通过第一关后解锁'));
+    const levels = tap(195, 370, 1);
+    assert.ok(levels.includes('选择难度'));
+    assert.ok(!levels.includes('通过第一关后解锁'));
     assert.ok(tap(195, 449, 1).includes(reason));
     const restarted = tap(195, 324, 40);
-    assert.ok(restarted.includes('剩 27 个'));
-    assert.ok(restarted.includes('先收两个西瓜'));
-    assertUntimed(restarted);
+    assert.ok(restarted.includes('第 2 关'));
+    assert.ok(restarted.includes('剩 180 个'));
+    assert.ok(restarted.includes('05:00'));
 
-    assert.ok(tap(358, 19, 1).includes('已暂停'));
-    assert.ok(tap(195, 384, 1).includes('通过第一关后解锁'));
-    assert.ok(tap(195, 336, 1).includes('通过第一关后解锁'));
-    assert.deepEqual(progress(), { level: 0, unlocked: 0 });
+    const { challenge } = saved();
+    assert.equal(challenge.started, false);
+    assert.equal(challenge.left, 300);
+    assert.deepEqual(challenge.move.board.tray, []);
+    assert.deepEqual(challenge.uses, { undo: 1, hint: 1, shuffle: 1 });
+    assert.deepEqual(challenge.history, []);
 }
 
 test('首关不限时，长时间停留后仍可连爆、暂停、撤回和重玩', async (t) => {
@@ -314,7 +316,7 @@ test('只预览明面第三件，滑开或取消保留原盘，松手才引爆�
     assertFirstChain(game.draw);
 });
 
-test('清盘自动进挑战关并存档，首次收取开始计时，五分钟超时后从首关重来', async (t) => {
+test('清盘自动进挑战关并存档，首次收取开始计时，五分钟超时后直接重试第二关', async (t) => {
     t.mock.method(Math, 'random', () => 0);
     let now = 10000;
     t.mock.method(Date, 'now', () => now);
@@ -345,12 +347,22 @@ test('清盘自动进挑战关并存档，首次收取开始计时，五分钟�
         const result = resolve(board, tile, fusion);
         board = result.board;
         for (const step of result.steps) fusion = step.fusion ?? fusion;
-        if (result.status === 'won') assert.ok(!draw(1).includes('剩 129 个'));
-        draw(result.steps[0].pair.length ? 44 * result.steps.length + 34 : 38);
+        if (result.status === 'won') assert.ok(!draw(1).includes('剩 180 个'));
+        if (!result.steps[0].pair.length) {
+            draw(38);
+            continue;
+        }
+        // 连爆中仍展示上一波数量，等最后一件落稳再点。清盘后直接显示下一关数量。
+        const left = result.status === 'won' ? 180 : board.tiles.length + board.tray.length;
+        const expected = '剩 ' + left + ' 个';
+        let frames = 0;
+        while (!draw(1).includes(expected)) {
+            assert.ok(++frames < 250, '未等到结算，物件 ' + id + '，预期' + expected);
+        }
     }
 
     // 不再派发触摸事件，等待最后一波连爆和下一关入场完成。
-    assert.ok(draw(45).includes('剩 129 个'));
+    assert.ok(draw(45).includes('剩 180 个'));
     const saved = JSON.parse(records.get(storageKey));
     assert.deepEqual(saved.concealed, { level: 1, unlocked: 1 });
     assert.equal(saved.challenge.move.board.level, 1);
@@ -358,7 +370,7 @@ test('清盘自动进挑战关并存档，首次收取开始计时，五分钟�
     // 挑战关滑过物件不启动计时，第一次真正收取后才扣时间。
     const challenge = setup(1, () => 0);
     const second = measure(view, 0, 1);
-    const first = challenge.tiles.find((tile) => tile.id === 123);
+    const first = challenge.tiles.find((tile) => tile.id === 177);
     const p = platePoint(first, second);
     touch('TouchStart', second.left + p.x * second.scale, p.y * second.scale);
     touch('TouchMove', 195, 470);
@@ -370,7 +382,7 @@ test('清盘自动进挑战关并存档，首次收取开始计时，五分钟�
     now += 3000;
     assert.ok(draw(1).includes('04:57'));
     now += 297000;
-    assertChallengeReset(game, '时间到');
+    assertChallengeRetry(game, '时间到');
 });
 
 test('超时复活可重试看视频，完整观看后原盘只续时一次', async (t) => {
@@ -386,7 +398,7 @@ test('超时复活可重试看视频，完整观看后原盘只续时一次', as
     const layout = measure(view, 0, 1);
     const primaryY = (layout.height * 0.5 + 5) * layout.scale;
     const board = setup(1, () => 0);
-    const first = board.tiles.find((tile) => tile.id === 123);
+    const first = board.tiles.find((tile) => tile.id === 177);
     const p = platePoint(first, layout);
     game.tap(layout.left + p.x * layout.scale, p.y * layout.scale, 12);
     const collected = resolve(board, first).board;
@@ -424,43 +436,47 @@ test('超时复活可重试看视频，完整观看后原盘只续时一次', as
     now += 59000;
     assert.ok(game.draw(1).includes('00:01'));
     now += 1000;
-    assertChallengeReset(game, '时间到');
+    assertChallengeRetry(game, '时间到');
     assert.equal(rewarded.show.mock.callCount(), 3);
     game.stop();
     assert.equal(rewarded.dispose.mock.callCount(), 1);
 });
 
-test('第二关七槽满后重置存档，只能从第一关重来', async (t) => {
+test('第二关七槽满后可直接重试第二关', async (t) => {
     t.mock.method(Math, 'random', () => 0);
     const game = await startChallenge(t);
     const layout = measure(view, 0, 1);
     const board = setup(1, () => 0);
     assert.equal(new Set(board.tiles.map((tile) => tile.kind)).size, 12);
     const kinds = new Set();
-    for (const id of [123, 106, 125, 110, 111, 127, 129]) {
+    for (const id of [177, 180, 176, 174, 175, 145, 159]) {
         const tile = board.tiles.find((item) => item.id === id);
         assert.equal(tile.hidden, 0);
         kinds.add(tile.kind);
         const p = platePoint(tile, layout);
-        game.tap(layout.left + p.x * layout.scale, p.y * layout.scale, 12);
+        game.tap(layout.left + p.x * layout.scale, p.y * layout.scale, 18);
+        if (kinds.size < 7) {
+            const saved = JSON.parse(game.records.get(storageKey));
+            assert.equal(saved.challenge.move.board.tray.at(-1).id, id);
+        }
     }
     assert.equal(kinds.size, 7);
-    assertChallengeReset(game, '七槽已满');
+    assertChallengeRetry(game, '七槽已满');
 });
 
-test('点露出的边缘能拿下层水果，撤回后点重叠处只揭晓上层果篮', async (t) => {
+test('点露出的边缘能拿下层水果，撤回后点重叠处只揭晓上层野餐盒', async (t) => {
     t.mock.method(Math, 'random', () => 0);
     const game = await startChallenge(t);
     const layout = measure(view, 0, 1);
     const board = setup(1, () => 0);
-    // 103 号露出右上边缘，中心由同摞的 122 号果篮遮挡。
-    const lower = board.tiles.find((tile) => tile.id === 103);
-    const upper = board.tiles.find((tile) => tile.id === 122);
+    // 150 号露出右上边缘，中心由 167 号野餐盒遮挡。
+    const lower = board.tiles.find((tile) => tile.id === 150);
+    const upper = board.tiles.find((tile) => tile.id === 167);
     assert.ok(!lower.hidden && upper.hidden && lower.z < upper.z);
     const center = platePoint(lower, layout);
     const x = layout.left + center.x * layout.scale;
     const y = center.y * layout.scale;
-    game.tap(x + 18 * layout.scale, y - 18 * layout.scale, 12);
+    game.tap(x + 3 * layout.scale, y - 8 * layout.scale, 12);
     checkPositions(game, resolve(board, lower).board, layout);
     assert.equal(
         JSON.parse(game.records.get(storageKey)).challenge.move.board.tray[0].id,
@@ -519,8 +535,8 @@ test('滑走或滑回都不移动物件、不入槽，原位仍可盲选和撤�
     point('TouchStart', secret);
     point('TouchEnd', secret);
     assert.ok(draw(3).includes('揭晓神秘水果'));
-    assert.ok(draw(13).includes('果篮打开了'));
-    assert.ok(draw(17).some((text) => text.includes('点果篮揭晓')));
+    assert.ok(draw(13).includes('野餐盒打开了'));
+    assert.ok(draw(17).some((text) => text.includes('点野餐盒揭晓')));
     touch('TouchStart', 107, 589);
     touch('TouchEnd', 107, 589);
     assert.ok(draw(1).includes('已撤回'));
@@ -658,7 +674,7 @@ test('第二关解锁后暂停页被清空，无需触摸自动补画，原局�
     const game = await startChallenge(t);
     const { events, frames, canvas, draw, tap, records } = game;
     const layout = measure(view, 0, 1);
-    const first = setup(1, () => 0).tiles.find((tile) => tile.id === 123);
+    const first = setup(1, () => 0).tiles.find((tile) => tile.id === 177);
     const p = platePoint(first, layout);
     tap(layout.left + p.x * layout.scale, p.y * layout.scale, 12);
     now += 4000;
@@ -780,7 +796,7 @@ test('微信画布避开胶囊和底边，取消触摸与其他手指不会误�
     assert.ok(draw(1).includes('已暂停'));
 });
 
-test('游戏圈仅在大厅出现，避开分享和微信胶囊，弹窗、开局和退后台都会收起', async (t) => {
+test('游戏圈仅在大厅出现，避开齿轮和微信胶囊，弹窗、开局和退后台都会收起', async (t) => {
     const buttons = [];
     const shareAppMessage = t.mock.fn();
     const initial = JSON.stringify({ concealed: { level: 0, unlocked: 0 } });
@@ -797,7 +813,9 @@ test('游戏圈仅在大厅出现，避开分享和微信胶囊，弹窗、开�
     assert.ok(app.draw(1).includes('进入游戏'));
     assert.equal(buttons.length, 0);
     app.enterGame();
-    assert.ok(app.draw(12).includes('分享'));
+    const lobby = app.draw(12);
+    assert.ok(lobby.includes('开始挑战'));
+    assert.ok(!lobby.includes('分享'));
     assert.equal(buttons.length, 1);
     const first = buttons[0];
     const { text, style } = first.options;
@@ -806,8 +824,8 @@ test('游戏圈仅在大厅出现，避开分享和微信胶囊，弹窗、开�
     assert.ok(style.top > view.top);
     assert.ok(style.left + style.width <= layout.left + 174 * layout.scale);
     assert.equal(first.show.mock.callCount(), 1);
-    app.tap(220, 32, 1);
-    assert.equal(shareAppMessage.mock.callCount(), 1);
+    for (const x of [220, 300]) assert.ok(app.tap(x, 32, 1).includes('开始挑战'));
+    assert.equal(shareAppMessage.mock.callCount(), 0);
     assert.equal(first.hide.mock.callCount(), 0);
     assert.ok(app.tap(350, 32, 1).includes('游戏设置'));
     assert.equal(first.hide.mock.callCount(), 1);
@@ -828,22 +846,27 @@ test('游戏圈仅在大厅出现，避开分享和微信胶囊，弹窗、开�
     assert.equal(second.destroy.mock.callCount(), 1);
 });
 
-test('微信游戏圈未启用、缺少接口或创建失败时，分享和挑战仍可用', async (t) => {
+test('微信游戏圈未启用、缺少接口或创建失败时，菜单分享和挑战仍可用', async (t) => {
     t.mock.method(console, 'warn', () => {});
     const createGameClubButton = t.mock.fn(() => {
         throw new Error('尚未开通');
     });
-    const shareAppMessage = t.mock.fn();
+    const onShareAppMessage = t.mock.fn();
     const initial = JSON.stringify({ concealed: { level: 0, unlocked: 0 } });
-    const app = simulator(t, initial, createGame, { shareAppMessage, createGameClubButton });
+    const app = simulator(t, initial, createGame, {
+        onShareAppMessage,
+        offShareAppMessage() {},
+        createGameClubButton
+    });
     assert.equal(createHost().gameClub, null);
     for (const image of app.images) image.onload();
     await new Promise(setImmediate);
     app.enterGame();
     app.draw(20);
     assert.equal(createGameClubButton.mock.callCount(), 1);
-    app.tap(220, 32, 1);
-    assert.equal(shareAppMessage.mock.callCount(), 1);
+    assert.equal(onShareAppMessage.mock.callCount(), 1);
+    const [friend] = onShareAppMessage.mock.calls[0].arguments;
+    assert.equal(friend().query, 'kkTheme=orchard');
     assert.ok(app.tap(195, 490, 55).includes('先收两个西瓜'));
     delete globalThis.wx.createGameClubButton;
     assert.equal(createHost(null, null, null, null, true).gameClub, null);
@@ -1029,7 +1052,7 @@ test('缺少音频能力、变速不支持或单个音效出错时，游戏仍�
     assert.equal(bamboo.destroyed, 1);
 });
 
-test('微信四主题按需加载，三连与入槽分声部，只回收空闲播放器', (t) => {
+test('微信五主题按需加载，三连与入槽分声部，只回收空闲播放器', (t) => {
     const { createSound, stop } = soundSimulator(t);
     const created = [];
     globalThis.wx.createInnerAudioContext = () => {
@@ -1038,7 +1061,7 @@ test('微信四主题按需加载，三连与入槽分声部，只回收空闲�
         return audio;
     };
     const game = createJadeAudio(createSound, 'jade');
-    for (const theme of ['jade', 'orchard', 'workshop', 'lantern']) {
+    for (const theme of ['jade', 'orchard', 'workshop', 'lantern', 'meadow']) {
         const before = created.length;
         game.setTheme(theme);
         assert.equal(created.length, before);
@@ -1074,6 +1097,66 @@ test('微信四主题按需加载，三连与入槽分声部，只回收空闲�
         assert.equal(audio.destroyed, 1);
         assert.equal(audio.end, null);
         assert.equal(audio.error, null);
+    }
+});
+
+test('微信快速点选动物时前一声逐渐压低，保留尾音和下一声的音量', (t) => {
+    const { createSound } = soundSimulator(t);
+    const timers = watchTimers(t);
+    const voices = [];
+    globalThis.wx.createInnerAudioContext = () => {
+        const audio = audioContext();
+        voices.push(audio);
+        return audio;
+    };
+    let now = 0;
+    t.mock.method(Date, 'now', () => now);
+    const game = createJadeAudio(createSound, 'meadow');
+    game.play('select', 0, 0);
+    const kitten = voices.find((audio) => audio.src === 'assets/tapKitten.wav');
+    const start = kitten.volume;
+    now += 80;
+    game.play('select', 0, 1);
+    const puppy = voices.find((audio) => audio.src === 'assets/tapPuppy.wav');
+    const next = puppy.volume;
+    const target = start * 0.24;
+    assert.ok(kitten.volume < start && kitten.volume > target);
+    for (let step = 0; step < 5 && timers.size; step++) [...timers][0].fire();
+    assert.ok(Math.abs(kitten.volume - target) < 1e-6);
+    assert.equal(timers.size, 0);
+    assert.equal(kitten.stops, 0);
+    assert.equal(puppy.volume, next);
+});
+
+test('微信余响渐变在声道重用、自然结束、停止和销毁时取消，迟到回调不改新音量', (t) => {
+    const { createSound } = soundSimulator(t);
+    const timers = watchTimers(t);
+    const audio = audioContext();
+    globalThis.wx.createInnerAudioContext = () => audio;
+    const sound = createSound('assets/tapKitten.wav');
+    sound.play(1, 0.5);
+    const start = audio.volume;
+    sound.soften(0.24);
+    const [old] = timers;
+    sound.play();
+    assert.equal(audio.volume, start);
+    sound.soften(0.3);
+    const renewed = audio.volume;
+    old.fire();
+    assert.equal(audio.volume, renewed);
+    assert.equal(timers.size, 1);
+    audio.end();
+    assert.equal(timers.size, 0);
+    sound.soften(0.25);
+    assert.equal(timers.size, 0);
+    for (const action of ['stop', 'dispose']) {
+        sound.play(1, 0.7);
+        sound.soften(0.2);
+        const [pending] = timers;
+        sound[action]();
+        assert.equal(timers.size, 0);
+        pending.fire();
+        assert.equal(timers.size, 0);
     }
 });
 

@@ -55,7 +55,8 @@ export function start(host, createGame, id) {
         host.vibrate,
         host.rewarded,
         host.openLobby,
-        host.sharing
+        host.sharing,
+        host.createMusic
     );
 
     function createSound(path) {

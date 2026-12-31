@@ -55,7 +55,7 @@ function slideOut(game, x, y) {
     game.input({ type: 'up', x, y });
 }
 
-test('滑出通关分享按钮再松手不弹窗，返回大厅后菜单恢复邀请卡', async (t) => {
+test('真实通关后可分享战绩，滑出取消，返回大厅后菜单恢复邀请卡', async (t) => {
     const { game, view, frame, tap, advance, cards, current } = await openWithSharing(t, {
         saved: endgame(46)
     });
@@ -65,16 +65,23 @@ test('滑出通关分享按钮再松手不弹窗，返回大厅后菜单恢复�
     tap(last.x, last.y);
     advance(5000);
     assert.match(current().title, /双关通关/);
+    assert.ok(frame.labels.includes('分享战绩'));
     slideOut(game, 195, view.height - 93);
     assert.equal(cards.length, 0);
+    const before = structuredClone(frame.saved);
+    tap(195, view.height - 93);
+    assert.deepEqual(cards, [current()]);
+    assert.deepEqual(frame.saved, before);
     tap(105, view.height - 38);
     assert.deepEqual(current(), invite);
+    assert.equal(game.hit(234, 34), false);
+    assert.equal(cards.length, 1);
 });
 
 test('从分享卡切回图谱演出，不切换主题或把预览当作真实战绩', async (t) => {
     const { game, frame, tap, advance, view, current } = await openWithSharing(t);
     const invite = current();
-    tap(195, 583);
+    tap(151, 635);
     tap(195, 570);
     advance(3750);
     assert.ok(frame.labels.includes('通关演出预览'));

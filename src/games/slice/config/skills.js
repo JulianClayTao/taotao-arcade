@@ -2,6 +2,7 @@ import { themes } from './themes.js';
 
 // 金色配方的三个材料没有先后顺序。凑到其中两种也能发动稀有组合技。
 const harvestTiming = [1.46, 1.55, 1.65, 1.68, 1.69, 2.52];
+const forestTiming = [1.34, 1.15, 1.28, 1.52, 1.65, 2.38];
 // 结算动作依次为透视、震散、停表、破封、退回、破封补对。主题内按技能顺序映射。
 export const skills = {
     lantern: {
@@ -41,7 +42,7 @@ export const skills = {
             '退回单件',
             '破封补对'
         ],
-        duration: [1.34, 1.15, 1.28, 1.52, 1.65, 2.38],
+        duration: forestTiming,
         encore: 1.55,
         awakening: '双龙觉醒',
         secret: { kinds: [1, 5, 10], name: '月隐雷鸣', bonus: '多开一只玉匣' },
@@ -111,6 +112,33 @@ export const skills = {
         colors: ['#ffae23', '#ff7028', '#03ddff', '#fc882f', '#ffc950', '#ffbe51'],
         dark: '#0c1740',
         title: '首席机械师'
+    },
+    meadow: {
+        actions: [0, 1, 2, 3, 4, 5],
+        effects: [
+            '透视' + themes.meadow.cover,
+            '弹开堆顶',
+            '停表五秒',
+            '开启' + themes.meadow.cover,
+            '卷回单件',
+            '破封补对'
+        ],
+        duration: forestTiming,
+        encore: 1.55,
+        awakening: '万兽同欢',
+        legend: [2, 5, 6],
+        secret: { kinds: [0, 5, 11], name: '星夜派对', bonus: '多开一只爪印袋' },
+        samples: [
+            [3, 7, 11],
+            [6, 7, 9],
+            [1, 2, 8],
+            [0, 4, 5],
+            [3, 4, 10]
+        ],
+        names: ['萤火寻踪', '松果蹦蹦', '雪绒慢拍', '萌爪开袋', '长鼻卷卷', '森林巡游'],
+        colors: ['#c7ff75', '#ffb75f', '#99e9ff', '#ff9faa', '#b9a8ff', '#ffe783'],
+        dark: '#15382f',
+        title: '森林守护者'
     }
 };
 

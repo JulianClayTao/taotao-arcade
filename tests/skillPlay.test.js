@@ -8,10 +8,11 @@ import { skills } from '../src/games/slice/config/skills.js';
 import { themes } from '../src/games/slice/config/themes.js';
 import { sampleSkill } from '../src/games/slice/render/skillBook.js';
 
-// 两套图谱的格位不同，按透视、吹散、停表、破封、回收、补对的顺序核对。
+// 主题图谱的格位不同，按透视、吹散、停表、破封、回收、补对的顺序核对。
 const forms = {
     orchard: [0, 1, 4, 2, 3, 5],
-    workshop: [1, 0, 3, 2, 4, 5]
+    workshop: [1, 0, 3, 2, 4, 5],
+    meadow: [0, 1, 2, 3, 4, 5]
 };
 
 function sealed(id, x, y, z = 0, kind = 11) {
@@ -102,10 +103,9 @@ for (const [theme, order] of Object.entries(forms)) {
     });
 
     test(title + '图谱六招可手选爆点，停表后恢复倒计时，传说能触发三连觉醒', async (t) => {
-        const { tap, advance, frame } = await openSlice(t);
-        if (theme === 'workshop') tap(299, 469);
+        const { tap, advance, frame } = await openSlice(t, null, { openLobby: theme });
         const saved = structuredClone(frame.saved);
-        tap(195, 583);
+        tap(151, 635);
         for (const [action, form] of order.entries()) {
             const { name, kinds } = sampleSkill(theme, form);
             assert.ok(frame.labels.includes(name));

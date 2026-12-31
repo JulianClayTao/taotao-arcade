@@ -15,7 +15,7 @@ export function createImageLayer(createCanvas, width, height, options) {
     return null;
 }
 
-// 四套标题都是 768 × 240 的透明图，以中心定位，避免在顶栏和海报中拉伸。
+// 各主题标题都是 768 × 240 的透明图，以中心定位，避免在顶栏和海报中拉伸。
 export function drawLogo(ctx, logo, cx, cy, width) {
     if (logo) {
         const height = width * (240 / 768);
@@ -39,7 +39,7 @@ export function filesFor(theme) {
     const { atlas, hall, table, coverAtlas } = themes[theme];
     const names = new Set([atlas, hall, table, coverAtlas, theme + 'Shelf', ageBadgeKey]);
     names.add(theme + 'Skills');
-    if (theme !== 'lantern') names.add('brand');
+    names.add('brand');
     names.add(theme + 'Title');
     if (theme === 'jade') names.add('jadeSpirits');
     if (theme === 'lantern') {

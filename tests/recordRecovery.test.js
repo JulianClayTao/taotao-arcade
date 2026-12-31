@@ -52,7 +52,7 @@ test('个人战绩在没有第二关记录时仍显示已有的连爆和图鉴�
     const fruitStats = { best: 7, seen: [1, 2, 4] };
     const { frame, tap } = await openSlice(t, null, { saved: { fruitStats } });
     assert.ok(frame.labels.includes('个人战绩'));
-    tap(195, 640);
+    tap(239, 635);
     assert.ok(frame.labels.includes('还没有挑战记录'));
     assert.ok(frame.labels.includes('7'));
     assert.ok(frame.labels.includes('3 / 12'));
@@ -87,7 +87,7 @@ test('单条坏战绩不影响个人战绩、主题图鉴和下一局结算', as
     assert.deepEqual(stats.collections.jade, { best: 0, wins: 2, seen: [4, 5] });
     assert.equal(stats.todayBest, 0);
     const { frame, tap } = await openSlice(t, null, { saved: { fruitStats } });
-    tap(195, 640);
+    tap(239, 635);
     assert.ok(frame.labels.includes('最佳进度'));
     assert.ok(frame.labels.includes('90%'));
     assert.ok(frame.labels.includes('60%'));
@@ -112,7 +112,7 @@ test('个人战绩展示第二关最佳五局，查看时保留其他记录', as
     }));
     const fruitStats = { best: 3, runs };
     const { frame, tap } = await openSlice(t, null, { saved: { fruitStats } });
-    tap(195, 640);
+    tap(239, 635);
     const scores = frame.labels.filter((text) => /^\d{4}$/.test(text));
     assert.deepEqual(scores, ['9000', '8000', '7000', '5000', '4000']);
     assert.deepEqual(frame.saved.fruitStats.runs, runs);
@@ -202,18 +202,18 @@ for (const [theme, { name }] of Object.entries(themes)) {
 
 test('果园第五种三消中断不提前发奖励，继续后可以连续撤回两次', async (t) => {
     const state = challenge();
-    const kind = state.board.tiles.find((tile) => tile.id === 78).kind;
+    const kind = state.board.tiles.find((tile) => tile.id === 149).kind;
     const others = [0, 1, 2, 3, 4].filter((item) => item !== kind);
     state.mission.kinds = new Set(others.slice(0, 4));
     const saved = { challenge: saveChallenge(state, 0, []) };
     const { tap, advance, frame, reload } = await openSlice(t, null, { saved });
     tap(195, 319);
-    for (const id of [78, 106, 124]) {
+    for (const id of [149, 179, 177]) {
         const item = frame.items.find((p) => p.tile.id === id);
         tap(item.x, item.y);
         advance(400);
     }
-    assert.equal(frame.saved.challenge.pending, 124);
+    assert.equal(frame.saved.challenge.pending, 177);
     assert.equal(frame.saved.challenge.uses.undo, 1);
     await reload();
     tap(195, 319);

@@ -1,21 +1,52 @@
 import { release, scatter } from './debris.js';
-import { positions, platePoint } from './layout.js';
+import { trayStep, positions, trayPoint, platePoint, groupedTray } from './layout.js';
 import { glimpse, flipGroup } from './reveal.js';
 import { clamp, smooth } from './jadeCast.js';
+import { capacity } from '../utils/board.js';
 import { themes } from '../config/themes.js';
 
-const flightTime = 0.285;
-const landing = 0.71;
-const blastRate = 0.68;
-const contactTime = 0.055;
+const landing = 0.76;
+// 碰撞定格用真实秒数。碎片、翻面、落堆按同一条物理时间轴推进。
+const contactTime = 0.08;
 const settleTime = 0.57;
+const blastRate = 0.74;
+
+// 按松手时到目标槽的实际距离定时。连点可以同时起飞，后点的近物件不抢先落槽。
+export function launchFlight(flights, tile, tray, layout) {
+    const start = platePoint(tile, layout);
+    const ordered = groupedTray(tray);
+    const mate = ordered.findIndex((other) => other.kind === tile.kind);
+    const slot = mate < 0 ? tray.length : mate + 1;
+    const end = trayPoint(slot);
+    const distance = Math.hypot(end.x - start.x, layout.trayY - start.y);
+    const duration = 0.42 + 0.1 * clamp((distance - 120) / 380);
+    const previous = flights[flights.length - 1];
+    const remaining = previous ? previous.duration - previous.age : 0;
+    flights.push({
+        tile,
+        age: 0,
+        mate: ordered[mate]?.id,
+        shifted: ordered.slice(slot).map((item) => item.id),
+        duration: Math.max(duration, remaining)
+    });
+}
 
 export function createTurn(board, result, flights) {
     let delay = 0;
     for (const flight of flights) {
-        delay = Math.max(delay, flightTime - flight.age);
+        delay = Math.max(delay, flight.duration - flight.age);
     }
-    return { board, result, index: 0, age: -delay, impact: 0.4, bodies: null };
+    const clutch = board.level === 1 && board.tray.length === capacity - 1;
+    return {
+        board,
+        result,
+        clutch,
+        index: 0,
+        age: -delay,
+        impact: 0.42,
+        contacted: false,
+        bodies: null
+    };
 }
 
 // 同一材质内用原有落槽音高区分轻重。未拆封时不读取内部种类。
@@ -45,9 +76,10 @@ function flyItem(p, start, flight, poses, layout, t) {
     const contact = Math.max(0, 1 - Math.abs(t - landing) / 0.13);
     const endSize = (p.scale * 56) / 62;
 
-    // 横向越靠近槽位越慢，纵向先弹起再加速落下，触底后原地回弹。
+    // 保留离堆时的上抛，减小最后几帧的下坠速度，触底再短促回弹。
+    const fall = drop * drop * (1.6 - 0.6 * drop);
     p.x = start.x + (p.x - start.x) * travel + direction * touch.arc * arc;
-    p.y = start.y + (layout.trayY - start.y) * drop ** 2;
+    p.y = start.y + (layout.trayY - start.y) * fall;
     p.y -= (touch.lift * arc + touch.bounce * bounce) * lightness;
     p.rz = start.rz * (1 - travel) + direction * touch.spin * (arc - 0.19 * bounce);
     p.roll = direction * arc * touch.spin * 3.6;
@@ -60,8 +92,9 @@ function flyItem(p, start, flight, poses, layout, t) {
 
     // 第二件到来时，已入槽的同类先亮起，再跟着弹一下。
     const mate = poses.get(flight.mate);
-    if (!mate || mate.z !== 10 || t < 0.49) return;
-    const pulse = Math.sin((Math.PI * (t - 0.49)) / 0.51);
+    const pulseStart = 2 * landing - 1;
+    if (!mate || mate.z !== 10 || t < pulseStart) return;
+    const pulse = Math.sin((Math.PI * (t - pulseStart)) / (1 - pulseStart));
     mate.pulse = pulse;
     mate.y -= pulse * (3 + touch.bounce * 0.5);
     mate.scale *= 1 + 0.18 * pulse;
@@ -70,8 +103,19 @@ function flyItem(p, start, flight, poses, layout, t) {
     p.light += 0.35 * pulse;
 }
 
-// 触底只发一次落槽声。回弹保留在原有飞行时间内，不阻塞后续点击。
+// 入槽声、配对高亮和回弹共用每一件的飞行进度，跨过触底帧也只响一次。
 export function drawFlights(flights, poses, layout, dt, emit) {
+    // 先让出新槽，再计算飞行终点。连续配对时叠加位移，仍在飞行中的物件也能平滑改道。
+    for (const flight of flights) {
+        if (!flight.shifted?.length) continue;
+        const progress = (flight.age + dt) / (flight.duration * 0.62);
+        const offset = trayStep * (1 - smooth(progress));
+        for (const id of flight.shifted) {
+            const p = poses.get(id);
+            if (p) p.x -= offset;
+        }
+    }
+
     for (let i = 0; i < flights.length; i++) {
         const flight = flights[i];
         const end = poses.get(flight.tile.id);
@@ -82,9 +126,9 @@ export function drawFlights(flights, poses, layout, dt, emit) {
         }
         const before = flight.age;
         flight.age += dt;
-        const contact = flightTime * landing;
+        const contact = flight.duration * landing;
         if (before < contact && flight.age >= contact) emit('land', end);
-        const t = clamp(flight.age / flightTime);
+        const t = clamp(flight.age / flight.duration);
         if (t === 1) {
             flights.splice(i, 1);
             i--;
@@ -100,16 +144,16 @@ export function drawFlights(flights, poses, layout, dt, emit) {
 function converge(poses, step, t, emit, dt, layout) {
     const target = poses.get(step.tile.id);
     const touch = themes[layout.theme ?? 'orchard'].touch;
-    const draw = clamp((t - 0.09) / 0.77);
+    const draw = clamp((t - 0.12) / 0.82);
     const lift = Math.sin(draw * Math.PI);
-    const u = draw * draw * (2 - draw);
-    const windup = Math.sin(Math.PI * clamp(t / 0.24));
-    const press = smooth((t - 0.79) / 0.19);
+    const u = draw * draw * (1.72 - 0.72 * draw);
+    const windup = Math.sin(Math.PI * clamp(t / 0.29));
+    const press = smooth((t - 0.88) / 0.12);
     target.cover = 0;
     target.scale += 0.23 * draw - windup * touch.press - press * 0.15;
     target.z = 256;
     target.rz *= 1 - draw;
-    target.squash = 0.18 * press + windup * 0.13;
+    target.squash = 0.26 * press + windup * 0.13;
     target.light = 0.32 * lift + 0.9 * press;
 
     for (const [i, tile] of step.pair.entries()) {
@@ -124,7 +168,7 @@ function converge(poses, step, t, emit, dt, layout) {
         p.x += dir * (lift * touch.arc + windup * 6 - press * 9);
         p.y += 4 * windup - lift * 0.53 * touch.lift - press * 6;
         p.roll = dir * 2.7 * lift;
-        p.squash = 0.18 * (press + windup);
+        p.squash = 0.24 * press + 0.18 * windup;
         p.light = 0.4 * windup + 0.8 * press;
         if (dt) emit('trail', p);
     }
@@ -151,12 +195,12 @@ function compressTray(poses, before, step, age, layout) {
     }
 }
 
-// 只在挑战关的亮面区间放慢整批飞牌，让落点轨迹连续，落定后不额外等待。
-function motionTime(since, slow) {
-    const elapsed = Math.max(0, since - contactTime) * blastRate;
-    if (!slow) return elapsed;
-    const extra = 0.31 * blastRate;
-    return elapsed - extra * clamp((elapsed - 0.16) / (0.15 + extra));
+// 保留起爆和回弹的速度，中段平滑放慢，青圈完整露面仍约半秒。
+function motionTime(since, slow, clutch) {
+    const lift = clutch ? 0.1 * smooth(since / 0.28) : 0;
+    const duration = slow ? 1.4 : 1.13;
+    const t = clamp((since - lift) / duration);
+    return settleTime * t + (duration * blastRate - settleTime) * (t - smooth(t));
 }
 
 export function animate(turn, layout, dt, emit) {
@@ -164,16 +208,22 @@ export function animate(turn, layout, dt, emit) {
     const { result, index, board, age, impact } = turn;
     const step = result.steps[index];
     const center = platePoint(step.tile, layout);
-    const since = age - impact;
+    const since = age - impact - contactTime;
+    const clutch = turn.clutch && !index;
+    // 先把三件压紧，触发一次短击。定格期间不启动飞散、技能或奖励。
+    if (age >= impact && !turn.contacted) {
+        turn.contacted = true;
+        emit('contact', center, index + 1);
+    }
     if (since < 0) {
         const poses = positions(board, layout);
         poses.get(step.tile.id).cover = 0;
         if (age >= 0) {
-            const cue = impact - (index ? 0.26 : 0.33);
+            const cue = impact - (index ? 0.22 : 0.29);
             if (age - dt < cue && age >= cue) emit(index ? 'counter' : 'sweep', center);
-            converge(poses, step, age / impact, emit, dt, layout);
+            converge(poses, step, clamp(age / impact), emit, turn.contacted ? 0 : dt, layout);
         }
-        return { poses, center, charge: clamp(age / impact) };
+        return { poses, center, charge: clamp(age / impact), contact: turn.contacted };
     }
 
     if (!turn.bodies) {
@@ -183,28 +233,31 @@ export function animate(turn, layout, dt, emit) {
         const skillSound = Boolean(step.power) || encore;
         emit('impact', center, index + 1, skillSound);
     }
-    // 撞上的一刻短暂停留。飞散、翻面、落堆共用慢放时钟，音效跟随实际碰撞。
+    // 接力音给爆裂的起音让位，按每一波单独触发。
     if (index && since - dt < 0.15 && since >= 0.15) emit('reward', center, index + 1);
     const slow = board.level === 1 && step.glimpse;
-    const motion = motionTime(since, slow);
-    const delta = motion - motionTime(since - dt, slow);
+    const motion = motionTime(since, slow, clutch);
+    const delta = motion - motionTime(since - dt, slow, clutch);
     const poses = positions(step.board, layout);
     scatter(turn.bodies, layout, poses, motion, delta, emit);
     flipGroup(board, step, poses, motion, delta, emit);
     const memory = glimpse(step, poses, motion, delta, emit);
     compressTray(poses, board, step, motion, layout);
-    const burstTime = 0.048;
+    const burstTime = 0.076;
     if (motion < burstTime) {
         const t = motion / burstTime;
+        const flare = Math.sin(t * Math.PI);
         for (const [i, tile] of [...step.pair, step.tile].entries()) {
             const dir = [-1, 1, 0][i];
             poses.set(tile.id, {
                 tile,
-                x: center.x + dir * (19 + t * 14),
+                x: center.x + dir * (18 + t * 23),
                 y: center.y + (Math.abs(dir) * 2 - 1) * t * 20,
                 z: 262 + 27 * i,
                 cover: 0,
-                scale: 1.12 * (1 - t),
+                scale: (1.08 + flare * 0.18) * (1 - t * t),
+                squash: 0.24 * (1 - t),
+                light: 1 - t,
                 rz: dir * (0.11 + t * 0.47),
                 ry: t * 0.8
             });
@@ -224,7 +277,8 @@ export function animate(turn, layout, dt, emit) {
     }
     if (motion >= settleTime && !last) {
         turn.age = 0;
-        turn.impact = 0.345;
+        turn.impact = 0.35;
+        turn.contacted = false;
         turn.board = step.board;
         turn.index++;
         turn.bodies = null;

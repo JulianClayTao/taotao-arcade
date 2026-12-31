@@ -1,5 +1,6 @@
 import { deer, lotus, clouds, rabbit, waterlily } from './jadeRelics.js';
 import { fruitBursts } from './themeBurst.js';
+import { meadowBurst } from './meadowBurst.js';
 import { workshopBursts } from './workshopBurst.js';
 import { line, oval, finish, gradient } from '../../../utils/canvas.js';
 
@@ -281,10 +282,11 @@ export function drawMotif(ctx, event, theme, produce) {
     let draw = motifs[event.kind];
     if (theme === 'orchard') draw = fruitBursts[event.kind];
     if (theme === 'workshop') draw = workshopBursts[event.kind];
+    if (theme === 'meadow') draw = meadowBurst;
     drawBurst(ctx, event, draw, produce);
 }
 
-// 四个主题共享弹出、扩散和淡出的曲线，具体动作使用各自的归一化时间。
+// 不同主题共享弹出、扩散和淡出的曲线，具体动作使用各自的归一化时间。
 export function drawBurst(ctx, event, draw, produce) {
     const t = event.age / event.life;
     if (!draw || t >= 1) return;

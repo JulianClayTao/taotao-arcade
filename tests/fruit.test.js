@@ -56,15 +56,15 @@ test('机巧箱旋转后能点到凸出的护角，凹口留给下层零件', ()
     renderer.dispose();
 });
 
-test('水果挑战保留两组明果起手，洗牌、爆炸和撤回不泄露包裹内容', () => {
+test('水果挑战保留四组明果起手，洗牌、爆炸和撤回不泄露包裹内容', () => {
     for (let n = 1; n <= 100; n++) {
         const random = landingRandom(n, 7);
         let board = setup(1, random);
         const top = exposed(board);
         const visible = top.filter((t) => !t.hidden);
         const groups = Array.from({ length: 12 }, (_, i) => visible.filter((t) => t.kind === i));
-        assert.equal(groups.filter((g) => g.length === 3).length, 2);
-        assert.equal(top.length - visible.length, 12);
+        assert.equal(groups.filter((g) => g.length >= 3).length, 4);
+        assert.equal(top.length - visible.length, 6);
         const [a, b, c] = groups.find((g) => g.length === 3);
         board = resolve(resolve(board, a).board, b).board;
         const prior = board.tiles.filter((t) => t.hidden);

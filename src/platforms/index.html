@@ -18,6 +18,7 @@
 
             canvas {
                 position: fixed;
+                z-index: 1;
                 inset: 0;
                 margin: auto;
                 width: min(100vw, 56.25vh);
@@ -30,14 +31,32 @@
             }
 
             @media (min-aspect-ratio: 9/16) {
-                body::before {
-                    content: '';
-                    position: fixed;
-                    inset: -30px;
-                    background:
-                        linear-gradient(#2c1d1366, #482c1c44),
-                        var(--backdrop, url('./assets/kitchen.webp')) center 56% / cover;
-                    filter: blur(12px);
+                body {
+                    &::before,
+                    &::after {
+                        content: '';
+                        position: fixed;
+                        inset: -30px;
+                        pointer-events: none;
+                        background:
+                            linear-gradient(#2c1d1366, #482c1c44),
+                            var(--scene, url('./assets/kitchen.webp')) center 56% / cover;
+                        filter: blur(12px);
+                    }
+
+                    &::before {
+                        --scene: var(--backdrop);
+                    }
+
+                    &::after {
+                        --scene: var(--overlay);
+                        opacity: 0;
+                        transition: opacity 0.4s ease-in-out;
+                    }
+
+                    &.overlay::after {
+                        opacity: 1;
+                    }
                 }
             }
         </style>

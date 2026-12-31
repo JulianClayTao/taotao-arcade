@@ -18,7 +18,7 @@ import { themeStyles } from '../config/themeStyles.js';
 const ivory = '#fff9d2';
 const initialTime = 60;
 
-// 单独的练习棋盘。中、左、右各留一个同款爆点，其余问号的位置不对称，方便比较落点。
+// 单独的练习棋盘。中、左、右各留一个同款爆点，其余包裹的位置不对称，方便比较落点。
 // 传说技能在中间还能揭开第二对的第三件，演示补齐和正常连爆合在一起的二段觉醒。
 function makeBoard(skill, theme) {
     const kind = skill.kinds[2];
@@ -152,7 +152,10 @@ export function createPractice(skill, art, play, vibrate) {
     }
 
     function emit(type, p, index, skillSound = false) {
-        if (type === 'impact') {
+        if (type === 'contact') {
+            play('bodyKnock', index);
+            vibrate?.(16 + index * 6);
+        } else if (type === 'impact') {
             const turn = state.turn;
             const step = turn.result.steps[turn.index];
             if (step.power) {
@@ -167,7 +170,8 @@ export function createPractice(skill, art, play, vibrate) {
             if (!skillSound || !lantern)
                 room.resonance.emit(p.x, p.y, p.tile.kind, index, step.power?.skill.form);
             if (!skillSound) play(index > 1 ? 'slam' : 'hit', index, p.tile.kind);
-        } else if (type === 'drop') play('land', index);
+        } else if (type === 'collapse') play('pileRush', index);
+        else if (type === 'drop') play('land', index);
         else if (type === 'reward' && lantern) play('combo', index);
         else if (['flip', 'bump', 'sweep'].includes(type)) play(type, index);
     }
@@ -231,7 +235,8 @@ export function createPractice(skill, art, play, vibrate) {
         draw(ctx, layout, produce, dt) {
             time += dt;
             if (auto && time > 1.15) launch(options[1]);
-            const view = { ...layout, level: 1, spin: 0 };
+            // 试招第一排显示技能名称，计时器与停表特效一起落到第二排。
+            const view = { ...layout, level: 1, spin: 0, clockY: layout.meterY };
             room.energy.time = time;
             room.energy.power *= Math.exp(-dt * 3.5);
             if (lantern) room.energy.festival *= Math.exp(-dt * 2.25);

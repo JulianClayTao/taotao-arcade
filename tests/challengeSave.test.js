@@ -6,6 +6,7 @@ import { setup, resolve } from '../src/games/slice/utils/board.js';
 import { newFusion } from '../src/games/slice/utils/fusion.js';
 import { themes } from '../src/games/slice/config/themes.js';
 import { newMission } from '../src/games/slice/utils/mission.js';
+import { clearPercent } from '../src/games/slice/utils/records.js';
 import { readChallenge, saveChallenge } from '../src/games/slice/utils/challengeSave.js';
 
 function startChallenge(options = {}) {
@@ -58,6 +59,34 @@ function fill(host) {
     assert.equal(kinds.size, 7);
 }
 
+test('同类靠拢后读档保持相邻，撤回按最后一次点击退回物件', async (t) => {
+    const host = await challenge(t);
+    const { frame, tap, advance } = host;
+    const order = () =>
+        frame.items
+            .filter((item) => item.y > 500)
+            .sort((a, b) => a.x - b.x)
+            .map((item) => item.tile.id);
+
+    // 葡萄、西瓜、葡萄。两颗葡萄在左，最后收取的葡萄在中间。
+    for (const id of [177, 176, 179]) {
+        choose(host, id);
+        advance(80);
+    }
+    advance(550);
+    assert.deepEqual(order(), [177, 179, 176]);
+    assert.deepEqual(
+        frame.saved.challenge.move.board.tray.map((item) => item.id),
+        [177, 176, 179]
+    );
+    await host.reload();
+    tap(195, 319);
+    assert.deepEqual(order(), [177, 179, 176]);
+    tap(103, 641);
+    assert.deepEqual(order(), [177, 176]);
+    assert.ok(frame.items.some((item) => item.tile.id === 179 && item.y < 500));
+});
+
 test('暂停重开或回大厅须确认，取消不丢盘面，放弃只登记一次并锁定第二关', async (t) => {
     const host = await challenge(t);
     const { frame, tap, advance } = host;
@@ -90,7 +119,7 @@ test('暂停重开或回大厅须确认，取消不丢盘面，放弃只登记�
 });
 
 test('没有可用广告时超时立即入榜，重开和刷新不重复计分', async (t) => {
-    // 回归原有漏记场景，清掉 15 个、得分 1900，超时应立即记下 11% 的进度。
+    // 回归原有漏记场景，清掉 15 个、得分 1900，超时应立即记下 8% 的进度。
     let board = setup(1, () => 0);
     for (let kind = 0; kind < 5; kind++) {
         for (let i = 0; i < 3; i++) {
@@ -102,9 +131,9 @@ test('没有可用广告时超时立即入榜，重开和刷新不重复计分',
     const { frame, tap, advance } = host;
     advance(2100);
     assert.ok(frame.labels.includes('时间到'));
-    assert.equal(frame.saved.fruitStats.todayBest, 11);
+    assert.equal(frame.saved.fruitStats.todayBest, 8);
     const [run] = frame.saved.fruitStats.runs;
-    assert.equal(run.percent, 11);
+    assert.equal(run.percent, 8);
     assert.equal(run.score, 1900);
     assert.equal(run.best, 3);
     assert.equal(frame.saved.fruitStats.runs.length, 1);
@@ -112,6 +141,27 @@ test('没有可用广告时超时立即入榜，重开和刷新不重复计分',
     tap(195, 352);
     await host.reload();
     assert.equal(frame.saved.fruitStats.runs.length, 1);
+});
+
+test('待复活时直接重试第二关，旧局只结算一次，新局读档保留完整时间和复活机会', async (t) => {
+    const host = await challenge(t, { demo: true }, startChallenge({ left: 2 }));
+    const { frame, tap, advance } = host;
+    advance(2100);
+    assert.ok(frame.labels.includes('时间到'));
+    assert.ok(frame.labels.includes('重试第二关'));
+    assert.equal(frame.saved.fruitStats.runs.length, 0);
+    tap(195, 400);
+    advance(1800);
+    assert.ok(frame.labels.includes('第 2 关'));
+    assert.equal(frame.saved.fruitStats.runs.length, 1);
+    const fresh = frame.saved.challenge;
+    assert.equal(fresh.started, false);
+    assert.equal(fresh.left, 300);
+    assert.equal(fresh.canRevive, true);
+    await host.reload();
+    assert.ok(frame.labels.includes('已暂停'));
+    assert.equal(frame.saved.fruitStats.runs.length, 1);
+    assert.deepEqual(frame.saved.challenge.move.board, fresh.move.board);
 });
 
 test('第七件入槽时切后台立即失败，刷新保留领奖选择，复活只腾三格且不能再次复活', async (t) => {
@@ -183,16 +233,16 @@ test('视频中断只恢复到待复活页，续时和已用道具在重载时�
 test('三消冲击中退出重进只结算一次，支持继续撤回', async (t) => {
     const host = await challenge(t);
     const { frame, tap, advance } = host;
-    for (const id of [78, 106, 124]) {
+    for (const id of [149, 179, 177]) {
         choose(host, id);
         advance(400);
     }
-    assert.equal(frame.saved.challenge.pending, 124);
+    assert.equal(frame.saved.challenge.pending, 177);
     await host.reload();
     tap(195, 319);
     advance(5000);
     const done = frame.saved.challenge;
-    assert.equal(done.move.board.tiles.length, 126);
+    assert.equal(done.move.board.tiles.length, 177);
     assert.equal(done.move.score, 100);
     assert.equal(done.move.mission.kinds.length, 1);
     await host.reload();
@@ -201,6 +251,34 @@ test('三消冲击中退出重进只结算一次，支持继续撤回', async (t
     assert.equal(frame.saved.challenge.move.board.tray.length, 2);
     assert.equal(frame.saved.challenge.move.score, 0);
     assert.equal(frame.saved.challenge.uses.undo, 0);
+});
+
+test('萌爪森林开袋过程中重进只奖励一次撤回，撤回后重放不重复发奖', async (t) => {
+    const theme = 'meadow';
+    const mission = newMission();
+    mission.picked = new Set([1, 2, 3, 4]);
+    const saved = startChallenge({ theme, mission, fusion: newFusion(theme) });
+    const host = await challenge(t, null, saved);
+    const { frame, tap, advance } = host;
+    for (const id of [149, 179, 177]) {
+        choose(host, id);
+        advance(400);
+    }
+    assert.equal(frame.saved.challenge.pending, 177);
+    assert.equal(frame.saved.challenge.uses.undo, 1);
+    await host.reload();
+    tap(195, 319);
+    advance(5000);
+    const restored = frame.saved.challenge;
+    assert.equal(restored.theme, theme);
+    assert.equal(restored.move.mission.picked.length, 6);
+    assert.equal(restored.earned, '撤回');
+    assert.equal(restored.uses.undo, 2);
+    tap(103, 641);
+    assert.equal(frame.saved.challenge.move.mission.picked.length, 4);
+    choose(host, 177);
+    advance(5000);
+    assert.equal(frame.saved.challenge.uses.undo, 1);
 });
 
 test('待复活页重进静默显示，放弃直接回大厅只记一次', async (t) => {
@@ -230,10 +308,10 @@ test('损坏的盘面、历史和无效任务数据不会覆盖旧的本机战�
     assert.equal(readChallenge(data), null);
 });
 
-test('六个不同单件超时后退两件，四主题均可按金圈连续点击，刷新后还能接着消', async (t) => {
-    for (const theme of ['orchard', 'jade', 'workshop', 'lantern']) {
+test('六个不同单件超时后退两件，各主题均可按金圈连续点击，刷新后还能接着消', async (t) => {
+    for (const theme of Object.keys(themes)) {
         let board = setup(1, () => 0);
-        for (const id of [129, 128, 126, 124, 123, 120]) {
+        for (const id of [177, 180, 176, 174, 175, 145]) {
             const tile = board.tiles.find((t) => t.id === id);
             board = resolve(board, tile).board;
         }
@@ -275,7 +353,14 @@ test('触屏广告在面板稳定后、同一按钮内按下抬起才请求，�
         show: () => new Promise((resolve) => calls.push(resolve)),
         cancel: () => calls.at(-1)('cancelled')
     };
-    const { game, tap, frame, advance } = await challenge(t, rewarded, startChallenge({ left: 1 }));
+    const music = { play: t.mock.fn(), pause: t.mock.fn(), dispose() {} };
+    const { game, tap, frame, advance } = await openSlice(t, null, {
+        saved: startChallenge({ left: 1 }),
+        rewarded,
+        createMusic: () => music
+    });
+    tap(195, 319);
+    assert.equal(music.play.mock.callCount(), 1);
     const press = (type, x = 195, y = 352) => game.input({ type, x, y });
     advance(1000);
     assert.ok(!game.hit(195, 352));
@@ -296,9 +381,11 @@ test('触屏广告在面板稳定后、同一按钮内按下抬起才请求，�
     press('down');
     press('up');
     assert.equal(calls.length, 1);
+    assert.equal(music.pause.mock.callCount(), 1);
     tap(195, 451);
     await new Promise(setImmediate);
     advance(500);
+    assert.equal(music.play.mock.callCount(), 2);
     assert.ok(frame.labels.includes('已取消，复活机会保留'));
     assert.equal(frame.saved.challenge.canRevive, true);
     tap(195, 352);
@@ -447,7 +534,7 @@ async function loadAt(host, y) {
     host.advance(50);
 }
 
-for (const theme of ['jade', 'workshop', 'lantern']) {
+for (const theme of Object.keys(themes).filter((key) => key !== 'orchard')) {
     test(themes[theme].name + '断网可以临时玩果园，重试原局不丢盘面、设置和时间', async (t) => {
         const { blocked, loadImage } = offlineImages(t, theme);
         const saved = startChallenge({ theme, fusion: newFusion(theme) });
@@ -485,13 +572,17 @@ for (const theme of ['jade', 'workshop', 'lantern']) {
         choose(host, 23);
         advance(600);
         tap(366, 20);
-        tap(195, 463);
+        tap(133, 463);
+        assert.equal(frame.saved.muted, true);
+        assert.equal(frame.saved.musicMuted, false);
+        tap(257, 463);
         tap(195, 511);
         assert.ok(frame.labels.includes('果园临时挑战'));
         assert.deepEqual(frame.saved.challenge, original);
         assert.deepEqual(frame.saved.concealed, saved.concealed);
         assert.equal(frame.saved.theme, theme);
         assert.equal(frame.saved.muted, true);
+        assert.equal(frame.saved.musicMuted, true);
 
         blocked.clear();
         await loadAt(host, 469);
@@ -503,6 +594,7 @@ for (const theme of ['jade', 'workshop', 'lantern']) {
         assert.deepEqual(frame.saved.challenge.move.board, saved.challenge.move.board);
         assert.equal(frame.saved.fruitStats.runs.length, 0);
         assert.equal(frame.saved.muted, true);
+        assert.equal(frame.saved.musicMuted, true);
     });
 }
 
@@ -555,4 +647,62 @@ test('果园临时挑战打到第二关并失败，只记一次战绩，不给�
     assert.ok(frame.labels.includes('已暂停'));
     assert.ok(frame.labels.includes('01:13'));
     assert.equal(frame.saved.fruitStats.runs.length, 1);
+});
+
+test('旧版无总数的续局沿用 129 件进度，拒绝跨版本快照和异常总数', () => {
+    const current = startChallenge().challenge;
+    const legacy = structuredClone(current);
+    const board = legacy.move.board;
+    delete board.total;
+    board.tiles = board.tiles
+        .slice(0, 114)
+        .map((tile, i) => ({ ...tile, kind: Math.floor(i / 3) % 12 }));
+    assert.equal(clearPercent(readChallenge(legacy).state.board), 11);
+    assert.equal(clearPercent(readChallenge(current).state.board), 0);
+    legacy.history = [current.move];
+    assert.equal(readChallenge(legacy).history.length, 0);
+    current.move.board.total = 181;
+    assert.equal(readChallenge(current), null);
+});
+
+test('旧版爆破中断后按五层落点重演，不因新增滑落多触发一波连爆', async (t) => {
+    // 旧盘剩 27 件，槽里有三对。首发版点 7 后只有 23 接力，27 不会补齐第三对。
+    const tray = [0, 0, 1, 1, 2, 2].map((kind, i) => ({ id: i + 1, kind, hidden: 0 }));
+    const tiles = [];
+    function stack(x, y, ...kinds) {
+        for (const [z, kind] of kinds.entries()) {
+            const id = tray.length + tiles.length + 1;
+            const hidden = [8, 16, 23].includes(id) ? 2 : 0;
+            tiles.push({ id, kind, x, y, z, hidden });
+        }
+    }
+
+    stack(0, 0, 0);
+    stack(2, 0, 8, 3, 7, 6, 7);
+    stack(-2, 0, 8, 6, 5, 3);
+    stack(0, -1, 4);
+    stack(0, 1, 5);
+    stack(1, 1, 5);
+    stack(1, -1, 4);
+    stack(-1, 1, 7);
+    stack(-1, -1, 6);
+    stack(1, 0, 1);
+    stack(0, 2, 3);
+    stack(0, -2, 8);
+    stack(-1, 0, 4);
+    stack(2, 1, 2);
+    const saved = startChallenge({ board: { level: 1, blastSeed: 456, tiles, tray } });
+    saved.challenge.pending = 7;
+    const { advance, frame } = await challenge(t, null, saved);
+    advance(10000);
+    assert.equal(frame.saved.challenge.pending, undefined);
+    const { best, board } = frame.saved.challenge.move;
+    assert.equal(best, 2);
+    assert.deepEqual(
+        board.tray.map((tile) => tile.id),
+        [5, 6]
+    );
+    const landed = board.tiles.find((tile) => tile.id === 22);
+    assert.deepEqual([landed.x, landed.y, landed.z], [-2, 0, 4]);
+    assert.equal(clearPercent(board), 83);
 });

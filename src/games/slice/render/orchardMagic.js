@@ -1,4 +1,4 @@
-import { center } from './layout.js';
+import { center, fillSurface } from './layout.js';
 import { band } from './vessel.js';
 import { tau, clamp, smooth } from './jadeCast.js';
 import { drawProduce } from './fruitBook.js';
@@ -196,7 +196,7 @@ export function orchardSky(ctx, frame, layout, art) {
     g.addColorStop(0.5, ice ? '#126496aa' : '#63311f70');
     g.addColorStop(1, tint[2] + '95');
     ctx.fillStyle = g;
-    ctx.fillRect(0, 0, 390, height);
+    fillSurface(ctx, layout);
     ctx.globalAlpha *= 0.086 + 0.25 * flash;
     for (let i = -5; i < 6; i += 2) {
         const dx = i * 64 + Math.sin(age * 4 + i) * 24;
@@ -338,7 +338,7 @@ function bounce(ctx, frame, layout, targets, art) {
     }
 }
 
-// 剥开的果皮和果肉沿果汁轨迹飞向果篮。不同配方沿用各自的果皮、果肉和高光色。
+// 剥开的果皮和果肉沿果汁轨迹飞向野餐盒。不同配方沿用各自的果皮、果肉和高光色。
 function aroma(ctx, frame, layout, targets, art) {
     const { t, age, skill } = frame;
     const scatter = smooth((t - 0.39) / 0.27);
@@ -459,7 +459,7 @@ function crystal(ctx, p, size, angle) {
 
 function sorbet(ctx, frame, layout, targets) {
     const { age, t, x, y } = frame;
-    const clock = { x: center, y: (layout.cy - layout.ry + 46) * 0.5 };
+    const clock = { x: center, y: layout.clockY };
     const reach = smooth(t / 0.52);
     crown(ctx, frame, t * 1.36, 72, frost);
     // 首关不计时，冰沙改为跟随待开的包裹，避免引导玩家盯住无关的计时器。

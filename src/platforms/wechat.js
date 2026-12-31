@@ -1,4 +1,6 @@
+import { createMusic } from './music.js';
 import { createRewarded } from './rewarded.js';
+import { cancelFade, fadeVolume } from './audioFade.js';
 import { createGameClub } from './wechatClub.js';
 import { createSharing } from './wechatShare.js';
 import { createPackages } from './wechatPackages.js';
@@ -33,6 +35,7 @@ function createSound(path, cache) {
         const current = voice;
         if (!current) return;
         voice = null;
+        cancelFade(current);
         cache.delete(current);
         const { audio } = current;
         try {
@@ -68,6 +71,7 @@ function createSound(path, cache) {
             const current = { audio, release, adjustable: true, playing: false, sequence: 0 };
             voice = current;
             current.end = () => {
+                cancelFade(current);
                 current.playing = false;
             };
             current.fail = (error) => {
@@ -90,6 +94,7 @@ function createSound(path, cache) {
         const current = voice;
         if (!current) return;
         current.sequence++;
+        cancelFade(current);
         try {
             current.audio.stop();
             current.playing = false;
@@ -110,6 +115,20 @@ function createSound(path, cache) {
         }
     }
 
+    function soften(factor) {
+        const current = voice;
+        if (!current?.playing || !Number.isFinite(factor) || factor >= 1) return;
+        try {
+            const volume = current.audio.volume;
+            if (!Number.isFinite(volume) || volume <= 0) return;
+            current.volume ??= volume;
+            // 对齐浏览器约 55 毫秒的余响渐变，不截断动物叫声。
+            fadeVolume(current, volume * Math.max(0, factor), 4, 18);
+        } catch (error) {
+            current.fail(error);
+        }
+    }
+
     function play(rate = 1, volume, loop) {
         if (disposed) return;
         if (!voice) prepare();
@@ -119,9 +138,11 @@ function createSound(path, cache) {
         cache.add(current);
         const { audio } = current;
         const sequence = ++current.sequence;
+        cancelFade(current);
         try {
             if (audio.paused === false) audio.stop();
-            if (volume !== undefined) audio.volume = Math.max(0, Math.min(1, volume * 0.64));
+            if (volume !== undefined) current.volume = Math.max(0, Math.min(1, volume * 0.64));
+            if (current.volume !== undefined) audio.volume = current.volume;
             if (loop !== undefined) audio.loop = loop;
             setRate(current, rate);
             current.playing = true;
@@ -133,15 +154,16 @@ function createSound(path, cache) {
         }
     }
 
-    return { play, stop, dispose };
+    return { play, soften, stop, dispose };
 }
 
 export function createHost(adUnitId, groups, imagePaths, covers, enableClub = false) {
+    const canvas = wx.createCanvas();
     const packages = groups && createPackages(groups, imagePaths);
     const sounds = new Set();
     const rewarded = createRewarded(adUnitId);
     return {
-        canvas: wx.createCanvas(),
+        canvas,
         // 安卓解锁时微信可能先通知前台，稍后才恢复屏幕画布。
         resumeDelays: [80, 220, 500, 800],
         openLobby: false,
@@ -149,8 +171,21 @@ export function createHost(adUnitId, groups, imagePaths, covers, enableClub = fa
         gameClub: enableClub ? createGameClub() : null,
         prepareImage: packages?.prepareImage,
         rewarded,
-        createCanvas: (width, height) => wx.createOffscreenCanvas?.({ type: '2d', width, height }),
+        createCanvas(width, height, type = '2d') {
+            // 小游戏首次 createCanvas 返回主画布，后续调用可单独申请 WebGL 2 上下文。
+            if (type === '2d' && wx.createOffscreenCanvas) {
+                return wx.createOffscreenCanvas({ type, width, height });
+            }
+            const surface = wx.createCanvas();
+            if (!surface || surface === canvas) return null;
+            surface.width = width;
+            surface.height = height;
+            return surface;
+        },
         createImage: () => wx.createImage(),
+        // 音乐单独按需加载，不占用短音效的缓存名额。
+        createMusic: (path) =>
+            createMusic(path, () => wx.createInnerAudioContext?.(), packages?.prepareAsset),
         // 微信音效在首次播放才创建，此时对应主题的图片和声音已经到齐。
         createSound: (path) => createSound(packages ? packages.resolvePath(path) : path, sounds),
         vibrate(durationMs) {

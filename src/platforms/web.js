@@ -1,3 +1,4 @@
+import { createMusic } from './music.js';
 import { createImpactAudio } from './impactAudio.js';
 
 function viewport(canvas) {
@@ -73,15 +74,23 @@ export function createHost() {
     return {
         canvas,
         savePoster,
-        openLobby: ['jade', 'workshop', 'lantern'].includes(preview)
+        openLobby: ['jade', 'workshop', 'lantern', 'meadow'].includes(preview)
             ? preview
             : preview === 'fruit',
         setBackdrop(image) {
-            if (image?.src)
-                document.body.style.setProperty('--backdrop', 'url("' + image.src + '")');
-            else document.body.style.removeProperty('--backdrop');
+            const { classList, style } = document.body;
+            if (!image?.src) {
+                classList.remove('overlay');
+                style.removeProperty('--backdrop');
+                style.removeProperty('--overlay');
+                return;
+            }
+            // 只替换隐藏层的图片。让宽屏两侧的虚化背景与大厅转场同时淡入。
+            const layer = classList.toggle('overlay') ? '--overlay' : '--backdrop';
+            style.setProperty(layer, 'url("' + image.src + '")');
         },
         rewarded: { demo: true },
+        createMusic: (path) => createMusic(path, () => typeof Audio === 'function' && new Audio()),
         createSound: impact?.createSound ?? createSound,
         vibrate(durationMs) {
             if (!touchInput || document.hidden) return;
@@ -113,7 +122,13 @@ export function createHost() {
                     if (event.button !== 0 || !event.isPrimary) return;
                     // 物件入槽和连消会延后振动，保留最近一次真实触控的来源。
                     touchInput = event.isTrusted && event.pointerType === 'touch';
-                    impact?.unlock();
+                    // 首次触屏在松手时才获得播放权限，后续按下仍可立即出声。
+                    if (
+                        event.pointerType === 'mouse' ||
+                        navigator.userActivation?.hasBeenActive !== false
+                    ) {
+                        impact?.unlock();
+                    }
                     canvas.setPointerCapture(event.pointerId);
                     // 画布在宽屏居中，指针捕获后 offset 仍以画布左上角为原点。
                     events.down(event.pointerId, event.offsetX, event.offsetY);
@@ -124,6 +139,7 @@ export function createHost() {
             canvas.addEventListener(
                 'pointerup',
                 (event) => {
+                    if (event.pointerType !== 'mouse') impact?.unlock();
                     events.up(event.pointerId, event.offsetX, event.offsetY);
                 },
                 options

@@ -3,6 +3,7 @@ import { clearPercent } from '../utils/records.js';
 import { game } from '../../../config/games.js';
 
 const invites = {
+    meadow: '萌爪森林，收好两只狗狗，第三只躲到哪儿了？',
     orchard: '第三块西瓜藏在哪？七个槽位，凑三个就消！',
     jade: '云海玉境，按住第三件玉雕，挑个爆点试试！',
     workshop: '机巧工坊，七格装零件，你会先拿哪一件？',
