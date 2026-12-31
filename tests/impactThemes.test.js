@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { createJadeAudio } from '../src/games/slice/utils/jadeAudio.js';
+import { itemSounds } from '../src/games/slice/config/itemSound.js';
 
 function listen(theme) {
     const events = [];
@@ -118,7 +119,7 @@ test('二段觉醒的龙吟跟随更短的俯冲时长变调，主撞击仍由�
 test('玉境专属声道在试玩和实战中复用，暂停会停止，换主题后释放', (t) => {
     const clips = [];
     const audio = createJadeAudio((path) => {
-        const clip = { stop: t.mock.fn(), dispose: t.mock.fn(), play: t.mock.fn() };
+        const clip = { path, stop: t.mock.fn(), dispose: t.mock.fn(), play: t.mock.fn() };
         if (path.startsWith('assets/jade')) clips.push(clip);
         return clip;
     }, 'orchard');
@@ -131,11 +132,21 @@ test('玉境专属声道在试玩和实战中复用，暂停会停止，换主�
             audio.play('jadeTail', form, 2);
         }
     }
-    assert.equal(clips.length, 6);
+    // 物件回声可复用同一个音频文件。核对全部分配，再单独检查六条技能声道。
+    const expected = [];
+    for (const [name, cue] of Object.entries(itemSounds.jade.cues)) {
+        const source = cue.source || name;
+        if (!source.startsWith('jade')) continue;
+        for (let i = 0; i < (cue.voices ?? 1); i++) expected.push('assets/' + source + '.wav');
+    }
+    assert.deepEqual(clips.map((clip) => clip.path).sort(), expected.sort());
+    const skills = clips.filter((clip) => clip.play.mock.callCount() > 0);
+    assert.equal(skills.length, 6);
+    assert.equal(new Set(skills.map((clip) => clip.path)).size, 6);
+    for (const clip of skills) assert.ok(clip.play.mock.callCount() >= 2);
     audio.stop();
     audio.setTheme('workshop');
     for (const clip of clips) {
-        assert.ok(clip.play.mock.callCount() >= 2);
         assert.equal(clip.stop.mock.callCount(), 1);
         assert.equal(clip.dispose.mock.callCount(), 1);
     }
