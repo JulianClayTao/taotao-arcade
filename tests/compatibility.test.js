@@ -4,7 +4,7 @@ import { runInContext, createContext } from 'node:vm';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { games } from '../src/config/games.js';
+import { game } from '../src/config/games.js';
 import { slicePackages } from '../scripts/slicePackage.js';
 import { setup } from '../src/games/slice/utils/board.js';
 import { levels } from '../src/games/slice/config/levels.js';
@@ -12,7 +12,7 @@ import { themes } from '../src/games/slice/config/themes.js';
 import { measure, platePoint } from '../src/games/slice/render/layout.js';
 
 const view = { width: 390, height: 693, left: 0, top: 0, right: 0, bottom: 0 };
-const { storageId } = games.find((game) => game.id === 'slice');
+const { storageId } = game;
 const storageKey = 'taotao-arcade:' + storageId + ':v1';
 const packages = slicePackages();
 

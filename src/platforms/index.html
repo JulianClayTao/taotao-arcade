@@ -3,13 +3,13 @@
     <head>
         <meta charset="UTF-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-        <meta name="theme-color" content="#9ee2fa" />
+        <meta name="theme-color" content="#8f6443" />
         <link rel="icon" href="data:," />
-        <title>{{title}} · 淘淘街机厅</title>
+        <title>{{title}}</title>
         <style>
             body {
                 margin: 0;
-                background: #9ee2fa;
+                background: #8f6443;
                 overflow: hidden;
                 overscroll-behavior: none;
                 padding: env(safe-area-inset-top) env(safe-area-inset-right)
@@ -19,7 +19,9 @@
             canvas {
                 position: fixed;
                 inset: 0;
-                width: 100%;
+                margin: auto;
+                width: min(100vw, 56.25vh);
+                box-shadow: 0 0 80px #000b;
                 height: 100%;
                 touch-action: none;
                 user-select: none;
@@ -27,28 +29,20 @@
                 -webkit-touch-callout: none;
             }
 
-            body[data-game='slice'] {
-                background: #8f6443;
-                & canvas {
-                    margin: auto;
-                    width: min(100vw, 56.25vh);
-                    box-shadow: 0 0 80px #000b;
-                }
-                @media (min-aspect-ratio: 9/16) {
-                    &::before {
-                        content: '';
-                        position: fixed;
-                        inset: -30px;
-                        background:
-                            linear-gradient(#2c1d1366, #482c1c44),
-                            var(--backdrop, url('./assets/kitchen.webp')) center 56% / cover;
-                        filter: blur(12px);
-                    }
+            @media (min-aspect-ratio: 9/16) {
+                body::before {
+                    content: '';
+                    position: fixed;
+                    inset: -30px;
+                    background:
+                        linear-gradient(#2c1d1366, #482c1c44),
+                        var(--backdrop, url('./assets/kitchen.webp')) center 56% / cover;
+                    filter: blur(12px);
                 }
             }
         </style>
     </head>
-    <body data-game="{{gameId}}">
+    <body>
         <canvas aria-label="游戏画面" role="application">请使用支持 Canvas 的浏览器试玩。</canvas>
         <script src="./game.js"></script>
     </body>

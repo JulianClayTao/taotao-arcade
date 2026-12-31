@@ -1,14 +1,15 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { game as pengju } from '../src/config/games.js';
 import { start } from '../src/runtime/start.js';
 import { createHost } from '../src/platforms/wechat.js';
-import { createGame as createPengju } from '../src/games/slice/index.js';
-import { createGame as createMarket } from '../src/games/market/index.js';
-import { createGame } from '../src/games/rabbit/index.js';
+import { createGame } from '../src/games/slice/index.js';
 import { hint, setup, exposed, resolve } from '../src/games/slice/utils/board.js';
 import { tileAt, measure, positions, platePoint } from '../src/games/slice/render/layout.js';
 import { createJadeAudio } from '../src/games/slice/utils/jadeAudio.js';
+
+const storageKey = 'taotao-arcade:' + pengju.storageId + ':v1';
 
 // 用确定的帧时钟模拟微信事件，单独验证没有 DOM 的运行环境。
 function simulator(t, initial, factory = createGame, overrides = {}, rewarded = null) {
@@ -16,7 +17,7 @@ function simulator(t, initial, factory = createGame, overrides = {}, rewarded = 
     const frames = new Map();
     const text = [];
     const images = [];
-    const records = new Map([['taotao-arcade:rabbit:v1', initial]]);
+    const records = new Map([[storageKey, initial]]);
     const ctx = new Proxy(
         {
             createLinearGradient: () => ({ addColorStop() {} }),
@@ -73,7 +74,7 @@ function simulator(t, initial, factory = createGame, overrides = {}, rewarded = 
     globalThis.cancelAnimationFrame = (handle) => frames.delete(handle);
     const host = createHost();
     if (rewarded) host.rewarded = rewarded;
-    const stop = start(host, factory, 'rabbit');
+    const stop = start(host, factory, pengju.storageId);
     t.after(() => {
         stop();
         delete globalThis.wx;
@@ -164,7 +165,7 @@ function assertChallengeReset({ draw, tap, records }, reason) {
     assert.ok(failed.includes('第 2 关  ·  挑战'));
     assert.ok(failed.includes('从第一关重来'));
     assert.ok(!failed.some((line) => line.includes('视频复活')));
-    const progress = () => JSON.parse(records.get('taotao-arcade:rabbit:v1')).concealed;
+    const progress = () => JSON.parse(records.get(storageKey)).concealed;
     assert.deepEqual(progress(), { level: 0, unlocked: 0 });
 
     // 失败画面保留本局信息，进入选关和返回都不能解锁挑战关。
@@ -186,7 +187,7 @@ test('碰局首关不限时，长时间停留后仍可连爆、暂停、撤回�
     t.mock.method(Math, 'random', () => 0);
     let now = 10000;
     t.mock.method(Date, 'now', () => now);
-    const { images, touch, events, draw } = simulator(t, null, createPengju);
+    const { images, touch, events, draw } = simulator(t);
     for (const image of images) image.onload();
     await new Promise((resolve) => setImmediate(resolve));
 
@@ -231,7 +232,7 @@ test('碰局首关不限时，长时间停留后仍可连爆、暂停、撤回�
 
 test('碰局只预览明牌第三张，滑开或取消保留原盘，松手才引爆三连', async (t) => {
     t.mock.method(Math, 'random', () => 0);
-    const game = simulator(t, null, createPengju);
+    const game = simulator(t);
     for (const image of game.images) image.onload();
     await new Promise((resolve) => setImmediate(resolve));
     game.draw(40);
@@ -304,7 +305,7 @@ test('碰局清盘自动进挑战关并存档，首次点牌开始计时，五�
     t.mock.method(Math, 'random', () => 0);
     let now = 10000;
     t.mock.method(Date, 'now', () => now);
-    const game = simulator(t, null, createPengju);
+    const game = simulator(t);
     const { images, touch, draw, records } = game;
     for (const image of images) image.onload();
     await new Promise((resolve) => setImmediate(resolve));
@@ -332,7 +333,7 @@ test('碰局清盘自动进挑战关并存档，首次点牌开始计时，五�
 
     // 不再派发触摸事件，等待最后一波连爆和下一关发牌完成。
     assert.ok(draw(45).includes('剩 129 张'));
-    const saved = JSON.parse(records.get('taotao-arcade:rabbit:v1'));
+    const saved = JSON.parse(records.get(storageKey));
     assert.deepEqual(saved.concealed, { level: 1, unlocked: 1 });
 
     // 挑战关滑过牌堆不启动计时，第一次真正收牌后才扣时间。
@@ -363,7 +364,7 @@ test('碰局超时复活可重试看视频，完整观看后原盘只续时一�
         dispose: t.mock.fn()
     };
     const initial = JSON.stringify({ concealed: { level: 1, unlocked: 1 } });
-    const game = simulator(t, initial, createPengju, {}, rewarded);
+    const game = simulator(t, initial, createGame, {}, rewarded);
     for (const image of game.images) image.onload();
     await new Promise((resolve) => setImmediate(resolve));
     assert.ok(game.draw(40).includes('05:00'));
@@ -418,7 +419,7 @@ test('碰局超时复活可重试看视频，完整观看后原盘只续时一�
 test('碰局第二关七槽满后重置存档，只能从第一关重来', async (t) => {
     t.mock.method(Math, 'random', () => 0);
     const initial = JSON.stringify({ concealed: { level: 1, unlocked: 1 } });
-    const game = simulator(t, initial, createPengju);
+    const game = simulator(t, initial);
     for (const image of game.images) image.onload();
     await new Promise((resolve) => setImmediate(resolve));
     assert.ok(game.draw(40).includes('剩 129 张'));
@@ -440,7 +441,7 @@ test('碰局第二关七槽满后重置存档，只能从第一关重来', async
 test('碰局点露角能拿下层明牌，撤回后点重叠处只盲选上层暗牌', async (t) => {
     t.mock.method(Math, 'random', () => 0);
     const initial = JSON.stringify({ concealed: { level: 1, unlocked: 1 } });
-    const game = simulator(t, initial, createPengju);
+    const game = simulator(t, initial);
     for (const image of game.images) image.onload();
     await new Promise((resolve) => setImmediate(resolve));
     game.draw(40);
@@ -460,7 +461,7 @@ test('碰局点露角能拿下层明牌，撤回后点重叠处只盲选上层�
 
 test('碰局滑走或滑回都不移牌、不入槽，原位仍可盲选和撤回', async (t) => {
     t.mock.method(Math, 'random', () => 0);
-    const game = simulator(t, null, createPengju);
+    const game = simulator(t);
     const { images, touch, draw } = game;
     for (const image of images) image.onload();
     await new Promise((resolve) => setImmediate(resolve));
@@ -504,73 +505,69 @@ test('碰局滑走或滑回都不移牌、不入槽，原位仍可盲选和撤�
     assert.ok(draw(1).includes('已撤回'));
 });
 
-test('窗口宽度暂为零时使用可用的微信系统尺寸', (t) => {
-    const { canvas, draw } = simulator(t, null, createGame, {
+test('窗口宽度暂为零时使用可用的微信系统尺寸', async (t) => {
+    const { canvas, images, draw } = simulator(t, null, createGame, {
         getWindowInfo: () => ({ windowWidth: 0, windowHeight: 0 }),
         getSystemInfoSync: () => ({ windowWidth: 360, windowHeight: 780, pixelRatio: 2 })
     });
+    for (const image of images) image.onload();
+    await new Promise((resolve) => setImmediate(resolve));
     assert.equal(canvas.width, 720);
-    assert.ok(draw().includes('剩 16 步'));
+    assert.ok(draw(40).includes('剩 27 张'));
 });
 
-test('千响首页图片先于窗口就绪时等待有效布局，恢复后可选关', async (t) => {
+test('碰局图片先于微信窗口就绪时等待有效布局，恢复后可操作', async (t) => {
     let width = 0;
-    const { images, events, tap, draw, frames } = simulator(t, null, createMarket, {
-        getWindowInfo: () => ({ windowWidth: width, windowHeight: 772 })
+    const { images, events, tap, draw, frames } = simulator(t, null, createGame, {
+        getWindowInfo: () => ({ windowWidth: width, windowHeight: 730 })
     });
     for (const image of images) image.onload();
     await new Promise((resolve) => setImmediate(resolve));
     assert.deepEqual(draw(), []);
     assert.equal(frames.size, 0);
-    assert.deepEqual(tap(200, 428), []);
-    width = 400;
+    assert.deepEqual(tap(358, 19), []);
+    width = 390;
     events.get('WindowResize')();
-    assert.ok(draw().includes('闯关模式'));
-    assert.ok(tap(200, 428).includes('花火'));
+    assert.ok(draw(40).includes('先收两张竹子'));
+    assert.ok(tap(358, 19, 1).includes('已暂停'));
 });
 
-test('微信画布避开胶囊和底边，取消触摸、不同手指及切后台不产生误操作', (t) => {
-    const { canvas, draw, events, touch, frames } = simulator(t);
+test('微信画布避开胶囊和底边，取消触摸与其他手指不会误收物件', async (t) => {
+    t.mock.method(Math, 'random', () => 0);
+    const { canvas, images, draw, events, touch, frames } = simulator(t);
+    for (const image of images) image.onload();
+    await new Promise((resolve) => setImmediate(resolve));
     assert.equal(canvas.width, 975);
-    assert.ok(draw().includes('剩 16 步'));
-    touch('TouchStart', 59, 494);
-    touch('TouchEnd', 59, 426, 2);
-    touch('TouchCancel', 59, 494);
-    touch('TouchEnd', 59, 426);
-    assert.equal(frames.size, 0);
-    touch('TouchStart', 59, 494);
-    touch('TouchMove', 120, 480);
-    touch('TouchEnd', 59, 426);
+    assert.equal(canvas.height, 1825);
+    assert.ok(draw(40).includes('先收两张竹子'));
+
+    const board = setup(0, () => 0);
+    const layout = measure({ width: 390, height: 730, top: 68, bottom: 24, left: 0, right: 0 });
+    const id = hint(board);
+    const p = platePoint(
+        board.tiles.find((tile) => tile.id === id),
+        layout
+    );
+    const x = layout.left + p.x * layout.scale;
+    const y = p.y * layout.scale;
+    touch('TouchStart', x, y);
+    touch('TouchEnd', x, y, 2);
+    touch('TouchCancel', x, y);
+    touch('TouchEnd', x, y);
+    assert.ok(draw(30).includes('先收两张竹子'));
+    touch('TouchStart', x, y);
+    touch('TouchEnd', x, y);
+    assert.ok(draw(30).includes('再收一张竹子'));
     events.get('Hide')();
     assert.equal(frames.size, 0);
     events.get('Show')();
     events.get('WindowResize')();
-    assert.ok(draw().includes('剩 15 步'));
+    assert.ok(draw(1).includes('已暂停'));
 });
 
-test('微信触摸选关、收集、结算、记录最佳步数并解锁下一关', (t) => {
-    const { tap, draw, records } = simulator(t);
-    draw();
-    assert.ok(tap(76, 596).includes('选择关卡'));
-    assert.ok(tap(195, 279).includes('选择关卡'));
-    tap(195, 431);
-    assert.ok(tap(59, 358).includes('1 / 3'));
-    assert.ok(tap(195, 222).includes('2 / 3'));
-    assert.ok(tap(331, 358).includes('3 / 3'));
-    assert.ok(tap(331, 222).includes('小兔到家啦！'));
-    assert.deepEqual(JSON.parse(records.get('taotao-arcade:rabbit:v1')), { best: [12] });
-    assert.ok(tap(261, 389).includes('第 2 关'));
-});
-
-test('恢复连续的有效存档，忽略损坏的记录', (t) => {
-    const { draw } = simulator(t, JSON.stringify({ best: [12, '损坏', 9] }));
-    assert.ok(draw().includes('第 2 关'));
-});
-
-test('连续画线只追踪按下的手指，不额外触发点击或滑动', (t) => {
+test('连续触摸只追踪按下的手指，中断后不再触发松手', (t) => {
     const received = [];
     const { events, touch, draw } = simulator(t, null, () => ({
-        continuousInput: true,
         resize() {},
         draw() {},
         input(event) {
@@ -618,14 +615,14 @@ test('微信图片从包内相对路径读取，完成或失败后释放回调',
         load = loadImage;
         return { resize() {} };
     });
-    const street = load('./assets/street.jpg');
-    const people = load('assets/people.png');
-    assert.equal(images[0].src, 'assets/street.jpg');
-    assert.equal(images[1].src, 'assets/people.png');
+    const clouds = load('./assets/clouds.jpg');
+    const jade = load('assets/jade.jpg');
+    assert.equal(images[0].src, 'assets/clouds.jpg');
+    assert.equal(images[1].src, 'assets/jade.jpg');
     images[0].onload();
-    assert.equal(await street, images[0]);
+    assert.equal(await clouds, images[0]);
     images[1].onerror();
-    await assert.rejects(people, /people\.png/);
+    await assert.rejects(jade, /jade\.jpg/);
     for (const image of images) {
         assert.equal(image.onload, null);
         assert.equal(image.onerror, null);
@@ -677,25 +674,25 @@ function audioContext() {
 test('微信音效从头播放，连击可变速，切后台停播，退出时只释放一次', (t) => {
     const { createSound, events, stop } = soundSimulator(t);
     const pop = audioContext();
-    const meow = audioContext();
-    const queue = [pop, meow];
+    const bamboo = audioContext();
+    const queue = [pop, bamboo];
     globalThis.wx.createInnerAudioContext = () => queue.shift();
-    const first = createSound('./assets/pop.wav');
-    const second = createSound('assets/meow.wav');
+    const first = createSound('./assets/fruitPop.wav');
+    const second = createSound('assets/tapBamboo.wav');
     assert.equal(queue.length, 2);
     first.play(1.3);
     first.play();
     second.play();
-    assert.equal(pop.src, 'assets/pop.wav');
-    assert.equal(meow.src, 'assets/meow.wav');
+    assert.equal(pop.src, 'assets/fruitPop.wav');
+    assert.equal(bamboo.src, 'assets/tapBamboo.wav');
     assert.equal(pop.obeyMuteSwitch, undefined);
     assert.equal(pop.stops, 1);
     events.get('Hide')();
-    assert.ok(pop.paused && meow.paused);
+    assert.ok(pop.paused && bamboo.paused);
     first.play();
     events.get('Show')();
     assert.deepEqual(pop.rates, [1.3, 1]);
-    assert.deepEqual(meow.rates, [1]);
+    assert.deepEqual(bamboo.rates, [1]);
 
     first.play(5);
     assert.deepEqual(pop.rates, [1.3, 1, 2]);
@@ -703,8 +700,8 @@ test('微信音效从头播放，连击可变速，切后台停播，退出时�
     assert.ok(pop.paused);
     first.dispose();
     stop();
-    assert.equal(createSound('assets/pop.wav'), undefined);
-    for (const audio of [pop, meow]) {
+    assert.equal(createSound('assets/fruitPop.wav'), undefined);
+    for (const audio of [pop, bamboo]) {
         assert.equal(audio.error, null);
         assert.equal(audio.destroyed, 1);
     }
@@ -713,7 +710,7 @@ test('微信音效从头播放，连击可变速，切后台停播，退出时�
 test('缺少音频能力、变速不支持或单个音效出错时，游戏仍能运行', (t) => {
     const { createSound, events } = soundSimulator(t);
     t.mock.method(console, 'warn', () => {});
-    assert.equal(createSound('assets/pop.wav'), undefined);
+    assert.equal(createSound('assets/fruitPop.wav'), undefined);
     const broken = audioContext();
     Object.defineProperty(broken, 'src', {
         set() {
@@ -722,15 +719,15 @@ test('缺少音频能力、变速不支持或单个音效出错时，游戏仍�
     });
     const pop = audioContext();
     const retry = audioContext();
-    const meow = audioContext();
-    Object.defineProperty(meow, 'playbackRate', { writable: false });
-    const queue = [broken, pop, retry, meow];
+    const bamboo = audioContext();
+    Object.defineProperty(bamboo, 'playbackRate', { writable: false });
+    const queue = [broken, pop, retry, bamboo];
     globalThis.wx.createInnerAudioContext = () => queue.shift();
-    const first = createSound('assets/pop.wav');
+    const first = createSound('assets/fruitPop.wav');
     first.play();
     assert.equal(broken.destroyed, 1);
     first.play();
-    const second = createSound('assets/meow.wav');
+    const second = createSound('assets/tapBamboo.wav');
     const onError = pop.error;
     onError(new Error('解码失败'));
     first.play(1.2);
@@ -740,12 +737,12 @@ test('缺少音频能力、变速不支持或单个音效出错时，游戏仍�
     assert.equal(retry.destroyed, 0);
     assert.deepEqual(retry.rates, [1.2]);
     second.play(1.5);
-    assert.deepEqual(meow.rates, [1]);
-    meow.stop = () => {
+    assert.deepEqual(bamboo.rates, [1]);
+    bamboo.stop = () => {
         throw new Error('音频已停止');
     };
     events.get('Hide')();
-    assert.equal(meow.destroyed, 1);
+    assert.equal(bamboo.destroyed, 1);
 });
 
 test('微信四主题按需加载，三连与入槽分声部，只回收空闲播放器', (t) => {
@@ -803,7 +800,7 @@ test('微信上一声的异步失败不打断重播，当前声失败后可重�
     const next = audioContext();
     const queue = [first, next];
     globalThis.wx.createInnerAudioContext = () => queue.shift();
-    const sound = createSound('assets/pop.wav');
+    const sound = createSound('assets/fruitPop.wav');
     const pending = [];
     first.play = () => new Promise((resolve, reject) => pending.push(reject));
     sound.play();

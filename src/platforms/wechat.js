@@ -166,10 +166,8 @@ export function createHost(adUnitId, groups) {
 
         subscribe(events) {
             const down = ({ changedTouches }) => {
-                for (const point of changedTouches) {
-                    events.down(point.identifier, point.clientX, point.clientY, 'touch');
-                    if (!events.multitouch) break;
-                }
+                const point = changedTouches[0];
+                if (point) events.down(point.identifier, point.clientX, point.clientY);
             };
             const move = ({ changedTouches, touches }) => {
                 for (const point of changedTouches ?? touches) {

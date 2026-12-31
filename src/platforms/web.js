@@ -66,9 +66,8 @@ function savePoster(canvas, filename) {
 
 export function createHost() {
     const canvas = document.querySelector('canvas');
-    const isPengju = document.body?.dataset?.game === 'slice';
-    const preview = isPengju ? new URLSearchParams(location.search).get('play') : null;
-    const impact = isPengju ? createImpactAudio(createSound) : null;
+    const preview = new URLSearchParams(location.search).get('play');
+    const impact = createImpactAudio(createSound);
     let touchInput = false;
 
     return {
@@ -82,7 +81,7 @@ export function createHost() {
                 document.body.style.setProperty('--backdrop', 'url("' + image.src + '")');
             else document.body.style.removeProperty('--backdrop');
         },
-        rewarded: isPengju ? { demo: true } : null,
+        rewarded: { demo: true },
         createSound: impact?.createSound ?? createSound,
         vibrate(durationMs) {
             if (!touchInput || document.hidden) return;
@@ -111,13 +110,13 @@ export function createHost() {
             canvas.addEventListener(
                 'pointerdown',
                 (event) => {
-                    if (event.button !== 0 || (!event.isPrimary && !events.multitouch)) return;
-                    // 松手后才可能勾中或落地，保留最近一次真实触控的来源。
+                    if (event.button !== 0 || !event.isPrimary) return;
+                    // 物件入槽和连消会延后振动，保留最近一次真实触控的来源。
                     touchInput = event.isTrusted && event.pointerType === 'touch';
                     impact?.unlock();
                     canvas.setPointerCapture(event.pointerId);
                     // 画布在宽屏居中，指针捕获后 offset 仍以画布左上角为原点。
-                    events.down(event.pointerId, event.offsetX, event.offsetY, event.pointerType);
+                    events.down(event.pointerId, event.offsetX, event.offsetY);
                 },
                 options
             );
@@ -138,7 +137,6 @@ export function createHost() {
                 () => {
                     touchInput = false;
                     events.cancel();
-                    events.blur?.();
                 },
                 options
             );
@@ -164,7 +162,6 @@ export function createHost() {
                 options
             );
 
-            window.addEventListener('keyup', (event) => events.keyUp?.(event.key), options);
             window.addEventListener('resize', events.resize, options);
             window.addEventListener(
                 'pagehide',

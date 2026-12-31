@@ -1224,7 +1224,6 @@ export function createGame(
     else loadArt(state.theme);
 
     return {
-        continuousInput: true,
         get backdrop() {
             return art?.hall;
         },

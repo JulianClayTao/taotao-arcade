@@ -150,7 +150,7 @@ export function start(host, createGame, id) {
         if (pointer !== undefined && pressed.pointer !== pointer) return;
         const { x, y } = pressed;
         pressed = null;
-        if (game.continuousInput) input({ type: 'cancel', x, y });
+        input({ type: 'cancel', x, y });
     }
 
     const unsubscribe = host.subscribe({
@@ -161,29 +161,17 @@ export function start(host, createGame, id) {
             hidden = false;
             resize();
         },
-        multitouch: game.multitouch,
-        blur: () => game.blur?.(),
         key: (key, repeat) => input({ type: 'key', key, repeat }),
-        keyUp: (key) => game.heldKeys && input({ type: 'keyUp', key }),
         hit: (x, y) => viewReady && game.hit?.(x, y),
 
-        down(pointer, x, y, device) {
-            if (hidden || !viewReady) return;
-            if (pressed) {
-                if (game.multitouch && pointer !== pressed.pointer)
-                    input({ type: 'secondary', x, y });
-                return;
-            }
+        down(pointer, x, y) {
+            if (hidden || !viewReady || pressed) return;
             pressed = { pointer, x, y };
-            if (game.continuousInput) {
-                const event = { type: 'down', x, y };
-                if (game.multitouch && device) event.device = device;
-                input(event);
-            }
+            input({ type: 'down', x, y });
         },
 
         move(pointer, x, y) {
-            if (!game.continuousInput || !pressed || pressed.pointer !== pointer) return;
+            if (!pressed || pressed.pointer !== pointer) return;
             pressed.x = x;
             pressed.y = y;
             input({ type: 'move', x, y });
@@ -191,19 +179,8 @@ export function start(host, createGame, id) {
 
         up(pointer, x, y) {
             if (!pressed || pressed.pointer !== pointer) return;
-            const origin = pressed;
             pressed = null;
-            if (game.continuousInput) {
-                input({ type: 'up', x, y });
-                return;
-            }
-            const dx = x - origin.x;
-            const dy = y - origin.y;
-            if (Math.hypot(dx, dy) < 12) {
-                input({ type: 'tap', x, y });
-            } else {
-                input({ type: 'swipe', x: origin.x, y: origin.y, dx, dy });
-            }
+            input({ type: 'up', x, y });
         }
     });
     resize();

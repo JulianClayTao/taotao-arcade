@@ -4,14 +4,13 @@ import { pathToFileURL } from 'node:url';
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 
 import { slicePackages, copySliceAssets, reportSliceSize } from './slicePackage.js';
-import { games } from '../src/config/games.js';
+import { game } from '../src/config/games.js';
 
-const [target, selected = games[0].id] = process.argv.slice(2);
-const game = games.find((item) => item.id === selected);
+const [target, selected = game.id] = process.argv.slice(2);
 
 async function prepareWechat(dir, groups) {
     const file = `${dir}/project.config.json`;
-    // 开发者工具会在导入时写入测试号和本地设置，重建时保留这款游戏的配置。
+    // 开发者工具会在导入时写入测试号和本地设置，重建时保留工程配置。
     let project;
     if (existsSync(file)) {
         const source = await readFile(file, 'utf8');
@@ -36,17 +35,17 @@ async function prepareWechat(dir, groups) {
     }
     if (appid === 'touristappid')
         console.log('使用微信游客配置，接入自己的小游戏请设置 WX_APP_ID 后重新构建。');
-    const config = { deviceOrientation: game.orientation };
-    if (groups) {
-        config.subpackages = Object.keys(groups).map((name) => ({ name, root: name + '/' }));
-    }
+    const config = {
+        deviceOrientation: game.orientation,
+        subpackages: Object.keys(groups).map((name) => ({ name, root: name + '/' }))
+    };
     await writeFile(`${dir}/game.json`, JSON.stringify(config, null, 4));
 }
 
 async function bundle(platform) {
     const dir = `dist/${platform}/${game.id}`;
-    const entry = platform === 'web' && game.web3d ? 'web' : 'index';
-    const groups = platform === 'wechat' && game.id === 'slice' ? slicePackages() : null;
+    const entry = platform === 'web' ? 'web' : 'index';
+    const groups = platform === 'wechat' ? slicePackages() : null;
     const adUnitId = process.env.WX_REWARDED_AD_UNIT_ID?.trim();
     const hostArgs = groups ? JSON.stringify(adUnitId || '') + ', ' + JSON.stringify(groups) : '';
     const options = {
@@ -55,7 +54,7 @@ async function bundle(platform) {
                 import { start } from './src/runtime/start.js';
                 import { createHost } from './src/platforms/${platform}.js';
                 import { createGame } from './src/games/${game.id}/${entry}.js';
-                start(createHost(${hostArgs}), createGame, '${game.storageId || game.id}');
+                start(createHost(${hostArgs}), createGame, '${game.storageId}');
             `,
             resolveDir: process.cwd(),
             sourcefile: 'entry.js'
@@ -71,11 +70,11 @@ async function bundle(platform) {
     await mkdir(dir, { recursive: true });
     const assets = `src/games/${game.id}/assets`;
     if (groups) await copySliceAssets(assets, dir, groups);
-    else if (existsSync(assets)) await cp(assets, `${dir}/assets`, { recursive: true });
+    else await cp(assets, `${dir}/assets`, { recursive: true });
 
     if (platform === 'web') {
         const template = await readFile('src/platforms/index.html', 'utf8');
-        const page = template.replace('{{title}}', game.title).replace('{{gameId}}', game.id);
+        const page = template.replace('{{title}}', game.title);
         await writeFile(`${dir}/index.html`, page);
     } else {
         await prepareWechat(dir, groups);
@@ -103,8 +102,7 @@ async function bundle(platform) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-    if (!game)
-        throw new Error(`未注册游戏 ${selected}，可选 ${games.map((item) => item.id).join('、')}`);
+    if (selected !== game.id) throw new Error(`当前工程仅支持《${game.title}》（${game.id}）`);
     if (['dev', 'web', 'all'].includes(target)) await bundle('web');
     if (['watch:wx', 'wechat', 'all'].includes(target)) await bundle('wechat');
 }

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readdir } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
 import { watchTimers } from './utils/watchTimers.js';
@@ -6,8 +7,23 @@ import { slicePackages, includeSliceAsset } from '../scripts/slicePackage.js';
 import { createPackages } from '../src/platforms/wechatPackages.js';
 import { themes } from '../src/games/slice/config/themes.js';
 import { createJadeAudio } from '../src/games/slice/utils/jadeAudio.js';
+import { filesFor } from '../src/games/slice/services/themeImages.js';
 
-test('碰局微信素材排除旧音效和开发者配置，保留四主题实际加载的音效', () => {
+test('素材目录仅保留四主题和兼容画面实际使用的图片及音效', async () => {
+    const required = new Set(filesFor('jade', false));
+    for (const theme of Object.keys(themes)) {
+        for (const file of filesFor(theme, true)) required.add(file);
+        createJadeAudio((path) => {
+            required.add(path.slice('assets/'.length));
+        }, theme);
+    }
+
+    const files = await readdir(new URL('../src/games/slice/assets/', import.meta.url));
+    assert.deepEqual(files.sort(), [...required].sort());
+    for (const file of files) assert.ok(includeSliceAsset(file), file);
+});
+
+test('微信包排除已停用的音效和开发者配置', () => {
     for (const name of [
         'lanternHit.wav',
         'lanternSlam.wav',
@@ -18,12 +34,6 @@ test('碰局微信素材排除旧音效和开发者配置，保留四主题实�
     ]) {
         assert.equal(includeSliceAsset('assets/' + name), false, name);
     }
-    for (const theme of Object.keys(themes)) {
-        createJadeAudio((path) => {
-            assert.ok(includeSliceAsset(path), theme + ' 需要 ' + path);
-        }, theme);
-    }
-    assert.ok(includeSliceAsset('assets/lanternTitle.webp'));
 });
 
 test('分包超时后可重试，过期回调无效，卸载释放所有等待和定时器', async (t) => {
