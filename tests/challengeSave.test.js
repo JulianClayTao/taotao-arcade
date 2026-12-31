@@ -392,3 +392,31 @@ test('同批次主档盘面损坏能用备份续玩，后续完结不回滚到�
     assert.ok(frame.labels.includes('开始挑战'));
     assert.equal(frame.saved.fruitStats.runs.length, 1);
 });
+
+test('微信第二关分包断网保留原局，网络恢复后重试不回大厅或扣时', async (t) => {
+    t.mock.method(console, 'warn', () => {});
+    const theme = 'lantern';
+    const saved = startChallenge({ theme, fusion: newFusion(theme) });
+    const files = [];
+    let offline = true;
+    async function loadImage(path) {
+        files.push(path);
+        if (offline) throw new Error('断网');
+        return { path, width: 1200, height: 900 };
+    }
+
+    loadImage.onDemand = true;
+    const host = await openSlice(t, null, { saved, loadImage, openLobby: false });
+    host.advance(12000);
+    assert.ok(host.frame.labels.includes('载入失败，点此重试'));
+    assert.deepEqual(host.frame.saved, saved);
+    assert.ok(!files.includes('assets/kitchen.webp'));
+
+    offline = false;
+    host.tap(195, 346);
+    await new Promise((resolve) => setImmediate(resolve));
+    host.advance(100);
+    assert.ok(host.frame.labels.includes('已暂停'));
+    assert.ok(host.frame.labels.includes('04:40'));
+    assert.ok(files.includes('assets/town.webp'));
+});

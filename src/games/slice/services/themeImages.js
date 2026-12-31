@@ -18,7 +18,7 @@ export function drawLogo(ctx, logo, x, y, width, height) {
     else ctx.drawImage(logo, x, y, width, height);
 }
 
-function filesFor(theme, modern) {
+export function filesFor(theme, modern) {
     if (!modern) return ['clouds.jpg', 'jade.jpg'];
     const { atlas, hall, table, coverAtlas } = themes[theme];
     const names = new Set([atlas, hall, table, coverAtlas]);
@@ -73,7 +73,8 @@ export function createThemeImages(loadImage, createCanvas, modern) {
     }
 
     function prefetch(theme) {
-        if (!modern) return;
+        // 微信分包首次点选才下载，避免只进大厅就拉取全部主题。
+        if (!modern || loadImage.onDemand) return;
         for (const other of Object.keys(themes)) {
             if (other !== theme)
                 load(other).catch(() => {

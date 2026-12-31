@@ -1,4 +1,5 @@
 import { createRewarded } from './rewarded.js';
+import { createPackages } from './wechatPackages.js';
 
 function viewport() {
     let info = wx.getWindowInfo?.();
@@ -133,17 +134,21 @@ function createSound(path, cache) {
     return { play, stop, dispose };
 }
 
-export function createHost(adUnitId) {
+export function createHost(adUnitId, groups) {
+    const packages = groups && createPackages(groups);
+    const canLoad = !packages || typeof wx.loadSubpackage === 'function';
     const sounds = new Set();
     const rewarded = createRewarded(adUnitId);
     return {
         canvas: wx.createCanvas(),
-        // 旧基础库没有离屏画布时保留原来的直接绘制入口。
-        openLobby: wx.createOffscreenCanvas ? false : undefined,
+        // 旧基础库只使用主包内的兼容素材，避免请求不可用的主题。
+        openLobby: wx.createOffscreenCanvas && canLoad ? false : undefined,
+        prepareImage: packages?.prepareImage,
         rewarded,
         createCanvas: (width, height) => wx.createOffscreenCanvas?.({ type: '2d', width, height }),
         createImage: () => wx.createImage(),
-        createSound: (path) => createSound(path, sounds),
+        // 微信音效在首次播放才创建，此时对应主题的图片和声音已经到齐。
+        createSound: (path) => createSound(packages ? packages.resolvePath(path) : path, sounds),
         vibrate(durationMs) {
             if (!Number.isFinite(durationMs) || durationMs <= 0) return;
             let type = 'light';
@@ -198,6 +203,7 @@ export function createHost(adUnitId) {
             wx.onShow(show);
 
             return () => {
+                packages?.dispose();
                 wx.offTouchStart(down);
                 wx.offTouchMove(move);
                 wx.offTouchEnd(up);

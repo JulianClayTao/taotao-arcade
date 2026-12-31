@@ -1204,8 +1204,24 @@ export function createGame(
         }
     }
 
-    loadArt(state.theme);
-    if (state.home) artSource.prefetch(state.theme);
+    async function loadHome() {
+        const selected = state.theme;
+        const initial = loadArt(selected);
+        artSource.prefetch(selected);
+        await initial;
+        if (disposed || art || !loadImage.onDemand || selected === 'orchard') return;
+
+        // 仅大厅可离线回果园。读档中的第二关保留原主题和盘面，等待玩家重试。
+        state.theme = 'orchard';
+        state.fusion = newFusion(state.theme);
+        sound.setTheme(state.theme);
+        updateLayout();
+        notice('主题暂不可用，先玩果园', 3);
+        await loadArt(state.theme);
+    }
+
+    if (state.home) loadHome();
+    else loadArt(state.theme);
 
     return {
         continuousInput: true,

@@ -1,56 +1,15 @@
 import { build, context } from 'esbuild';
 import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { join, basename, relative } from 'node:path';
-import {
-    cp,
-    mkdir,
-    rename,
-    mkdtemp,
-    readdir,
-    readFile,
-    realpath,
-    writeFile
-} from 'node:fs/promises';
+import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 
+import { slicePackages, copySliceAssets, reportSliceSize } from './slicePackage.js';
 import { games } from '../src/config/games.js';
 
 const [target, selected = games[0].id] = process.argv.slice(2);
 const game = games.find((item) => item.id === selected);
-const retired = new Set(['lanternHit.wav', 'lanternSlam.wav', 'lanternCrackle.wav']);
 
-export function includeSliceAsset(file) {
-    const name = basename(file);
-    return !retired.has(name) && !/^project.*\.json$/i.test(name);
-}
-
-// 增量复制不会清理旧文件。只移出与源码逐字节一致的三份旧音效，其他多余文件仅提示。
-async function checkSliceCache(source, cache) {
-    if (!existsSync(cache)) return;
-    const root = await realpath('.');
-    if (relative(root, await realpath(cache)) !== join('dist', 'wechat', 'slice', 'assets')) {
-        throw new Error(`素材缓存指向其他位置，停止更新：${cache}`);
-    }
-    const names = new Set(await readdir(source));
-    let backup;
-    for (const item of await readdir(cache, { withFileTypes: true })) {
-        const { name } = item;
-        const file = join(cache, name);
-        if (names.has(name) && includeSliceAsset(name)) continue;
-        if (item.isFile() && retired.has(name) && names.has(name)) {
-            const original = await readFile(join(source, name));
-            if (original.equals(await readFile(file))) {
-                backup ??= await mkdtemp(join(root, 'dist', 'slice-backup-'));
-                await rename(file, join(backup, name));
-                continue;
-            }
-        }
-        console.warn(`保留已有文件，发布前请核对是否应排除：${file}`);
-    }
-    if (backup) console.log(`碰局旧音效已备份至 ${backup}`);
-}
-
-async function prepareWechat(dir) {
+async function prepareWechat(dir, groups) {
     const file = `${dir}/project.config.json`;
     // 开发者工具会在导入时写入测试号和本地设置，重建时保留这款游戏的配置。
     let project;
@@ -77,18 +36,19 @@ async function prepareWechat(dir) {
     }
     if (appid === 'touristappid')
         console.log('使用微信游客配置，接入自己的小游戏请设置 WX_APP_ID 后重新构建。');
-    await writeFile(
-        `${dir}/game.json`,
-        JSON.stringify({ deviceOrientation: game.orientation }, null, 4)
-    );
+    const config = { deviceOrientation: game.orientation };
+    if (groups) {
+        config.subpackages = Object.keys(groups).map((name) => ({ name, root: name + '/' }));
+    }
+    await writeFile(`${dir}/game.json`, JSON.stringify(config, null, 4));
 }
 
 async function bundle(platform) {
     const dir = `dist/${platform}/${game.id}`;
     const entry = platform === 'web' && game.web3d ? 'web' : 'index';
-    const adUnitId =
-        platform === 'wechat' && game.id === 'slice' && process.env.WX_REWARDED_AD_UNIT_ID?.trim();
-    const hostArgs = adUnitId ? JSON.stringify(adUnitId) : '';
+    const groups = platform === 'wechat' && game.id === 'slice' ? slicePackages() : null;
+    const adUnitId = process.env.WX_REWARDED_AD_UNIT_ID?.trim();
+    const hostArgs = groups ? JSON.stringify(adUnitId || '') + ', ' + JSON.stringify(groups) : '';
     const options = {
         stdin: {
             contents: `
@@ -104,24 +64,21 @@ async function bundle(platform) {
         format: 'iife',
         platform: 'neutral',
         target: 'es2018',
-        // 碰局把四套实物、纹理及短音效随微信包分发，浏览器仍保留可调试源码。
-        minify: platform === 'wechat' && game.id === 'slice',
+        minify: Boolean(groups),
         charset: 'utf8',
         outfile: `${dir}/game.js`
     };
     await mkdir(dir, { recursive: true });
     const assets = `src/games/${game.id}/assets`;
-    if (platform === 'wechat' && game.id === 'slice') {
-        await checkSliceCache(assets, `${dir}/assets`);
-        await cp(assets, `${dir}/assets`, { recursive: true, filter: includeSliceAsset });
-    } else if (existsSync(assets)) await cp(assets, `${dir}/assets`, { recursive: true });
+    if (groups) await copySliceAssets(assets, dir, groups);
+    else if (existsSync(assets)) await cp(assets, `${dir}/assets`, { recursive: true });
 
     if (platform === 'web') {
         const template = await readFile('src/platforms/index.html', 'utf8');
         const page = template.replace('{{title}}', game.title).replace('{{gameId}}', game.id);
         await writeFile(`${dir}/index.html`, page);
     } else {
-        await prepareWechat(dir);
+        await prepareWechat(dir, groups);
     }
 
     if (target === 'watch:wx') {
@@ -141,6 +98,7 @@ async function bundle(platform) {
         return;
     }
     await build(options);
+    if (groups) await reportSliceSize(dir, groups);
     console.log(`${game.title}  ${dir}`);
 }
 

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
+import { watchTimers } from './utils/watchTimers.js';
 import { createHost } from '../src/platforms/wechat.js';
 
 function simulate(t) {
@@ -22,18 +23,6 @@ function simulate(t) {
         delete globalThis.wx;
     });
     return { host, rewarded, create, ad };
-}
-
-// 保留已取消的回调供测试模拟迟到事件，按句柄核对每次结算是否释放全部定时器。
-function watchTimers(t) {
-    const pending = new Set();
-    t.mock.method(globalThis, 'setTimeout', (fire, delay) => {
-        const timer = { fire, delay };
-        pending.add(timer);
-        return timer;
-    });
-    t.mock.method(globalThis, 'clearTimeout', (timer) => pending.delete(timer));
-    return pending;
 }
 
 test('微信未配广告位或不支持激励视频时不提供广告，启动游戏不请求广告', (t) => {

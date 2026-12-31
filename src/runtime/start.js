@@ -36,6 +36,7 @@ export function start(host, createGame, id) {
     let viewReady = false;
     let hidden = false;
     let disposed = false;
+    loadImage.onDemand = Boolean(host.prepareImage);
     const game = createGame(
         createStorage(host, id),
         requestDraw,
@@ -70,7 +71,9 @@ export function start(host, createGame, id) {
         };
     }
 
-    function loadImage(path) {
+    async function loadImage(path) {
+        if (host.prepareImage) path = await host.prepareImage(path);
+        if (disposed) throw new Error('游戏已退出');
         return new Promise((resolve, reject) => {
             const image = host.createImage();
             image.onload = () => {
