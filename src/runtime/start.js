@@ -1,9 +1,11 @@
 function createStorage(host, id) {
     const key = `taotao-arcade:${id}:v1`;
     return {
-        load() {
+        savePoster: host.savePoster,
+
+        load(suffix = '') {
             try {
-                const data = host.read(key);
+                const data = host.read(key + suffix);
                 return data ? JSON.parse(data) : null;
             } catch (error) {
                 console.warn('无法读取本地存档', error);
@@ -11,12 +13,11 @@ function createStorage(host, id) {
             }
         },
 
-        save(data) {
+        save(data, suffix = '') {
             try {
-                host.write(key, JSON.stringify(data));
-                return true;
+                return host.write(key + suffix, JSON.stringify(data)) !== false;
             } catch (error) {
-                console.warn('存档写入失败，进度仅在本次游戏内保留', error);
+                console.warn('本地存档写入失败', error);
                 return false;
             }
         }
@@ -31,10 +32,20 @@ export function start(host, createGame, id) {
     let pressed = null;
     let frame = null;
     let previousTime = null;
+    let backdrop;
     let viewReady = false;
     let hidden = false;
     let disposed = false;
-    const game = createGame(createStorage(host, id), requestDraw, loadImage, createSound);
+    const game = createGame(
+        createStorage(host, id),
+        requestDraw,
+        loadImage,
+        createSound,
+        host.createCanvas,
+        host.vibrate,
+        host.rewarded,
+        host.openLobby
+    );
 
     function createSound(path) {
         if (disposed) return;
@@ -42,9 +53,14 @@ export function start(host, createGame, id) {
         if (!sound) return;
         sounds.add(sound);
         return {
-            play(rate) {
-                if (!hidden && sounds.has(sound)) sound.play(rate);
+            play(rate, volume, loop, elapsed) {
+                if (!hidden && sounds.has(sound)) sound.play(rate, volume, loop, elapsed);
             },
+
+            soften(factor) {
+                if (!hidden && sounds.has(sound)) sound.soften?.(factor);
+            },
+
             stop() {
                 if (sounds.has(sound)) sound.stop();
             },
@@ -86,6 +102,10 @@ export function start(host, createGame, id) {
         ctx.save();
         const animating = game.draw(ctx, elapsed);
         ctx.restore();
+        if (game.backdrop !== backdrop) {
+            backdrop = game.backdrop;
+            host.setBackdrop?.(backdrop);
+        }
         previousTime = animating ? now : null;
         if (animating) requestDraw();
     }
@@ -138,13 +158,25 @@ export function start(host, createGame, id) {
             hidden = false;
             resize();
         },
-        key: (key) => input({ type: 'key', key }),
+        multitouch: game.multitouch,
+        blur: () => game.blur?.(),
+        key: (key, repeat) => input({ type: 'key', key, repeat }),
+        keyUp: (key) => game.heldKeys && input({ type: 'keyUp', key }),
         hit: (x, y) => viewReady && game.hit?.(x, y),
 
-        down(pointer, x, y) {
-            if (hidden || !viewReady || pressed) return;
+        down(pointer, x, y, device) {
+            if (hidden || !viewReady) return;
+            if (pressed) {
+                if (game.multitouch && pointer !== pressed.pointer)
+                    input({ type: 'secondary', x, y });
+                return;
+            }
             pressed = { pointer, x, y };
-            if (game.continuousInput) input({ type: 'down', x, y });
+            if (game.continuousInput) {
+                const event = { type: 'down', x, y };
+                if (game.multitouch && device) event.device = device;
+                input(event);
+            }
         },
 
         move(pointer, x, y) {
@@ -181,5 +213,6 @@ export function start(host, createGame, id) {
         for (const sound of sounds) sound.dispose();
         sounds.clear();
         game.dispose?.();
+        host.rewarded?.dispose();
     };
 }

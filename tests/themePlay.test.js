@@ -1,0 +1,132 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { openSlice } from './utils/sliceHost.js';
+import { levels, kindCount } from '../src/games/slice/config/levels.js';
+import { themes, introItems } from '../src/games/slice/config/themes.js';
+
+test('四个主题均可从大厅入场，沿高亮提示三连爆，返回大厅后仅点亮本主题图鉴', async (t) => {
+    const { frame, game, advance, tap } = await openSlice(t);
+    const covers = new Set();
+    for (const theme of ['orchard', 'workshop', 'lantern', 'jade']) {
+        const { name, atlas, items, noun, coverAtlas } = themes[theme];
+        if (theme !== 'orchard') tap(299, 469);
+        assert.ok(frame.labels.includes(name), name);
+        assert.equal(frame.atlas, 'assets/' + atlas + '.webp');
+        tap(78, 638);
+        assert.ok(frame.labels.includes(noun + '图鉴'));
+        assert.ok(frame.labels.includes('0 / 12'), name + ' 新图鉴应为空');
+        // 试听允许未解锁的物件，但不误点下层大厅或写入收集记录。
+        for (const [kind, item] of items.entries()) {
+            tap(81 + (kind % 4) * 76, 256 + Math.floor(kind / 4) * 104);
+            assert.ok(frame.labels.some((label) => label.includes('试听 · ' + item)));
+            assert.ok(frame.labels.includes('0 / 12'));
+        }
+        tap(15, 220);
+
+        tap(195, 530);
+        advance(700);
+        assert.equal(game.hit(195, 530), false);
+        assert.ok(frame.items.length > 0, name + ' 转场中应保持显示立体物件');
+        advance(1000);
+        assert.equal(frame.items.length, 27);
+        assert.equal(frame.atlas, 'assets/' + atlas + '.webp');
+        assert.equal(frame.saved.theme, theme);
+        assert.equal(frame.cover, 'assets/' + coverAtlas + '.webp');
+        assert.ok(!covers.has(frame.cover), name + ' 的包裹应有独立贴图');
+        covers.add(frame.cover);
+        const covered = frame.items.filter((p) => p.tile.hidden);
+        assert.ok(covered.length > 0);
+        assert.ok(
+            covered.every((p) => p.index === kindCount),
+            name + ' 包裹不得展示内容'
+        );
+
+        for (const id of levels[0].opening) {
+            const target = frame.items.find((p) => p.tile.id === id);
+            assert.ok(target?.glow > 0, name + ' 引导应高亮 ' + id);
+            const expected = items[target.index];
+            assert.ok(
+                frame.labels.some((s) => s.includes(expected)),
+                '引导应提示' + expected
+            );
+            tap(target.x, target.y);
+            advance(350);
+        }
+        // 玉境三连最后还会触发锦鲤透视，等演出与落地完成后再读存档。
+        for (let elapsed = 0; elapsed < 5000; elapsed += 50) {
+            if (frame.saved.fruitStats.collections[theme].best === 3) break;
+            advance(50);
+        }
+        assert.equal(frame.items.length, 18);
+        assert.equal(frame.saved.fruitStats.collections[theme].best, 3);
+        tap(366, 20);
+        assert.ok(frame.labels.includes('返回大厅'));
+        tap(195, 510);
+        assert.equal(frame.saved.theme, theme);
+        assert.ok(frame.labels.includes('开始挑战'));
+        tap(78, 638);
+        assert.ok(frame.labels.includes('3 / 12'));
+        for (const item of introItems(theme)) assert.ok(frame.labels.includes(item), item);
+        tap(15, 220);
+    }
+});
+
+test('年货图鉴可以反复试放未解锁物件的消除效果，不写入收集进度', async (t) => {
+    const events = [];
+    const { frame, game, advance, tap } = await openSlice(t, null, {
+        openLobby: 'lantern',
+        createSound: (path) => ({
+            play() {
+                events.push(path);
+            },
+            stop() {}
+        })
+    });
+    tap(78, 638);
+    assert.equal(game.hit(278, 546), false);
+    const saved = structuredClone(frame.saved);
+    for (const [kind, name, impact] of [
+        [1, '年橘', 'springZest'],
+        [6, '饺子', 'springSteam'],
+        [8, '醒狮头', 'springDanceDrum'],
+        [11, '倒福字', 'springStamp']
+    ]) {
+        tap(81 + (kind % 4) * 76, 256 + Math.floor(kind / 4) * 104);
+        assert.ok(frame.labels.includes('试听 · ' + name));
+        assert.ok(frame.labels.includes('试放消除'));
+        for (let count = 0; count < 2; count++) {
+            events.length = 0;
+            tap(278, 546);
+            assert.ok(events.includes('assets/' + impact + '.wav'));
+            advance(550);
+            assert.ok(frame.labels.includes('0 / 12'));
+            assert.deepEqual(frame.saved, saved);
+        }
+    }
+    tap(15, 220);
+    assert.ok(frame.labels.includes('开始挑战'));
+});
+
+test('左切主题后能盲取玉匣，撤回恢复原位和密封外观', async (t) => {
+    const { frame, advance, tap } = await openSlice(t);
+    tap(91, 469);
+    assert.equal(frame.saved.theme, 'jade');
+    tap(195, 530);
+    advance(1700);
+    const sealed = frame.items.findLast((p) => p.tile.hidden);
+    assert.ok(sealed);
+    const current = () => frame.items.find((p) => p.tile.id === sealed.tile.id);
+    tap(sealed.x, sealed.y);
+    advance(180);
+    assert.equal(current().index, kindCount);
+    advance(380);
+    assert.equal(current().index, sealed.tile.kind);
+    assert.ok(frame.labels.includes('玉匣打开了'));
+    advance(750);
+    assert.ok(current().y > 500);
+    tap(103, 641);
+    assert.equal(current().index, kindCount);
+    assert.equal(current().x, sealed.x);
+    assert.equal(current().y, sealed.y);
+});

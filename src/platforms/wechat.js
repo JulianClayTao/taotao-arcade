@@ -1,3 +1,5 @@
+import { createRewarded } from './rewarded.js';
+
 function viewport() {
     let info = wx.getWindowInfo?.();
     if (!(info?.windowWidth > 0 && info.windowHeight > 0)) {
@@ -19,92 +21,150 @@ function viewport() {
     };
 }
 
-function createSound(path) {
+function createSound(path, cache) {
     if (!wx.createInnerAudioContext) return;
-    let audio;
-    let adjustable = true;
+    let voice;
+    let disposed = false;
 
-    function dispose() {
-        const current = audio;
+    function release() {
+        const current = voice;
         if (!current) return;
-        audio = null;
+        voice = null;
+        cache.delete(current);
+        const { audio } = current;
         try {
-            current.offError?.(fail);
+            audio.offError?.(current.fail);
+            audio.offEnded?.(current.end);
         } catch (error) {
             console.warn('无法移除音效监听', error);
         }
         try {
-            current.destroy();
+            audio.destroy();
         } catch (error) {
             console.warn('无法释放音效', error);
         }
     }
 
-    // 加载失败时只停用这一个音效，忽略销毁后才到达的错误。
-    function fail(error) {
-        if (!audio) return;
-        console.warn(`音效播放失败 ${path}`, error);
-        dispose();
+    function dispose() {
+        disposed = true;
+        release();
     }
 
-    try {
-        audio = wx.createInnerAudioContext();
-        audio.onError(fail);
-        // 保留微信默认的静音开关行为，不更改全局音频选项。
-        audio.src = path.replace(/^\.\//, '');
-    } catch (error) {
-        console.warn(`音效初始化失败 ${path}`, error);
-        dispose();
-        return;
-    }
-
-    function stop() {
-        if (!audio) return;
+    function prepare() {
         try {
-            audio.stop();
+            // 16 是缓存目标。正在起播或响尾音的声部先保留，下次创建时再回收。
+            for (const old of cache) {
+                if (cache.size < 16) break;
+                const paused = !old.audio.onEnded && old.audio.paused === true;
+                if (old.playing && !paused) continue;
+                old.release();
+            }
+
+            const audio = wx.createInnerAudioContext();
+            if (!audio) return;
+            const current = { audio, release, adjustable: true, playing: false, sequence: 0 };
+            voice = current;
+            current.end = () => {
+                current.playing = false;
+            };
+            current.fail = (error) => {
+                // 旧实例迟到的错误不能影响下一次重试。
+                if (voice !== current) return;
+                console.warn(`音效播放失败 ${path}`, error);
+                release();
+            };
+            audio.onError(current.fail);
+            audio.onEnded?.(current.end);
+            // 保留微信默认的静音开关行为，不更改全局音频选项。
+            audio.src = path.replace(/^\.\//, '');
         } catch (error) {
-            fail(error);
+            console.warn(`音效初始化失败 ${path}`, error);
+            release();
         }
     }
 
-    function setRate(rate) {
-        if (!adjustable || !('playbackRate' in audio)) return;
+    function stop() {
+        const current = voice;
+        if (!current) return;
+        current.sequence++;
+        try {
+            current.audio.stop();
+            current.playing = false;
+        } catch (error) {
+            current.fail(error);
+        }
+    }
+
+    function setRate(current, rate) {
+        const { audio } = current;
+        if (!current.adjustable || !('playbackRate' in audio)) return;
         const speed = Number.isFinite(rate) ? Math.min(2, Math.max(0.5, rate)) : 1;
         try {
             if (audio.playbackRate !== speed) audio.playbackRate = speed;
         } catch {
             // 部分机型只允许原速播放。
-            adjustable = false;
+            current.adjustable = false;
         }
     }
 
-    function play(rate = 1) {
-        if (!audio) return;
+    function play(rate = 1, volume, loop) {
+        if (disposed) return;
+        if (!voice) prepare();
+        const current = voice;
+        if (!current) return;
+        cache.delete(current);
+        cache.add(current);
+        const { audio } = current;
+        const sequence = ++current.sequence;
         try {
             if (audio.paused === false) audio.stop();
-            setRate(rate);
-            audio.play()?.catch?.(fail);
+            if (volume !== undefined) audio.volume = Math.max(0, Math.min(1, volume * 0.64));
+            if (loop !== undefined) audio.loop = loop;
+            setRate(current, rate);
+            current.playing = true;
+            audio.play()?.catch?.((error) => {
+                if (current.sequence === sequence) current.fail(error);
+            });
         } catch (error) {
-            fail(error);
+            current.fail(error);
         }
     }
 
     return { play, stop, dispose };
 }
 
-export function createHost() {
+export function createHost(adUnitId) {
+    const sounds = new Set();
+    const rewarded = createRewarded(adUnitId);
     return {
         canvas: wx.createCanvas(),
+        // 旧基础库没有离屏画布时保留原来的直接绘制入口。
+        openLobby: wx.createOffscreenCanvas ? false : undefined,
+        rewarded,
+        createCanvas: (width, height) => wx.createOffscreenCanvas?.({ type: '2d', width, height }),
         createImage: () => wx.createImage(),
-        createSound,
+        createSound: (path) => createSound(path, sounds),
+        vibrate(durationMs) {
+            if (!Number.isFinite(durationMs) || durationMs <= 0) return;
+            let type = 'light';
+            if (durationMs >= 30) type = 'heavy';
+            else if (durationMs >= 15) type = 'medium';
+            try {
+                wx.vibrateShort?.({ type, fail() {} });
+            } catch {
+                // 旧基础库或当前设备不支持振动时，跳过触感反馈。
+            }
+        },
         viewport,
         read: (key) => wx.getStorageSync(key),
         write: (key, data) => wx.setStorageSync(key, data),
 
         subscribe(events) {
             const down = ({ changedTouches }) => {
-                const point = changedTouches[0];
-                if (point) events.down(point.identifier, point.clientX, point.clientY);
+                for (const point of changedTouches) {
+                    events.down(point.identifier, point.clientX, point.clientY, 'touch');
+                    if (!events.multitouch) break;
+                }
             };
             const move = ({ changedTouches, touches }) => {
                 for (const point of changedTouches ?? touches) {
@@ -121,13 +181,21 @@ export function createHost() {
                 if (!points?.length) return events.cancel();
                 for (const point of points) events.cancel(point.identifier);
             };
+            const hide = () => {
+                rewarded?.visibility(true);
+                events.hide();
+            };
+            const show = () => {
+                rewarded?.visibility(false);
+                events.show();
+            };
             wx.onTouchStart(down);
             wx.onTouchMove(move);
             wx.onTouchEnd(up);
             wx.onTouchCancel(cancel);
             wx.onWindowResize(events.resize);
-            wx.onHide(events.hide);
-            wx.onShow(events.show);
+            wx.onHide(hide);
+            wx.onShow(show);
 
             return () => {
                 wx.offTouchStart(down);
@@ -135,8 +203,8 @@ export function createHost() {
                 wx.offTouchEnd(up);
                 wx.offTouchCancel(cancel);
                 wx.offWindowResize(events.resize);
-                wx.offHide(events.hide);
-                wx.offShow(events.show);
+                wx.offHide(hide);
+                wx.offShow(show);
             };
         }
     };

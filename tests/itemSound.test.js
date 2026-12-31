@@ -1,0 +1,157 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+
+import { assertDecay } from './utils/soundDecay.js';
+import { themes } from '../src/games/slice/config/themes.js';
+import { createJadeAudio } from '../src/games/slice/utils/jadeAudio.js';
+
+function listen(theme) {
+    let created = 0;
+    const events = [];
+    const audio = createJadeAudio((path) => {
+        created++;
+        return {
+            play(rate, volume) {
+                assert.ok(rate >= 0.5 && rate <= 2, path);
+                assert.ok(volume > 0 && volume <= 1, path);
+                events.push({ path, rate, volume });
+            },
+            stop() {}
+        };
+    }, theme);
+    const voices = created;
+    return {
+        play(name, index, kind) {
+            events.length = 0;
+            audio.play(name, index, kind);
+            assert.equal(created, voices, '播放时应复用声道');
+            return events.slice();
+        },
+        stop: audio.stop
+    };
+}
+
+// 抛开音量、调速和播放次序，仍需能从音源组合辨认同主题的各个物件。
+for (const [theme, { name, items }] of Object.entries(themes)) {
+    test(name + '的图鉴与实战共用物件拟音，间隔点选逐次升调并自然收尾', (t) => {
+        let now = 0;
+        t.mock.method(Date, 'now', () => now);
+        const { play } = listen(theme);
+        const leads = new Set();
+        for (const kind of items.keys()) {
+            const [preview] = play('pop', 0, kind);
+            const prefix = theme === 'lantern' ? 'assets/spring' : 'assets/tap';
+            assert.ok(preview.path.startsWith(prefix));
+            leads.add(preview.path);
+            assertDecay(preview.path, 0.1, 0.075);
+
+            let previous = 0;
+            for (const held of [0, 1, 2]) {
+                now += 750;
+                const [lead, touch] = play('select', held, kind);
+                assert.equal(lead.path, preview.path);
+                assert.ok(lead.rate > previous);
+                assert.ok(lead.volume > touch.volume);
+                previous = lead.rate;
+            }
+            for (const reply of play('land', 0, kind)) {
+                assert.notEqual(reply.path, preview.path);
+                assert.ok(reply.volume < preview.volume);
+            }
+        }
+        assert.equal(leads.size, items.length);
+    });
+
+    test(name + '快速点选三件时，入槽和技能均不抢占点选播放器', () => {
+        const players = [];
+        const audio = createJadeAudio(
+            () => ({
+                play() {
+                    players.push(this);
+                }
+            }),
+            theme
+        );
+        for (const kind of items.keys()) {
+            players.length = 0;
+            for (const held of [0, 1, 2]) audio.play('select', held, kind);
+            const selected = new Set(players);
+            assert.equal(selected.size, 6);
+            const start = players.length;
+            audio.play('land', 0, kind);
+            audio.play('bump', 1);
+            if (theme !== 'lantern') audio.play('hit', 1, kind);
+            audio.play(theme + 'Rise', kind % 6, 0);
+            audio.play(theme + 'Strike', kind % 6, 0);
+            assert.ok(players.length > start);
+            for (const player of players.slice(start)) assert.ok(!selected.has(player));
+        }
+    });
+
+    test(name + '的物件从点选到消除各有不同音色，盲选和弹跳不泄露内容', () => {
+        const { play, stop } = listen(theme);
+        for (const cue of ['select', 'pop', 'land', 'hit', 'slam']) {
+            const sounds = new Set();
+            for (const kind of items.keys()) {
+                const sources = play(cue, 0, kind).map((event) => event.path);
+                assert.ok(new Set(sources).size >= 2, items[kind]);
+                sounds.add(sources.sort().join(','));
+            }
+            assert.equal(sounds.size, items.length, cue);
+        }
+        for (const cue of ['blind', 'bump']) {
+            stop();
+            const neutral = play(cue, 1);
+            assert.ok(neutral.length > 0);
+            for (const kind of items.keys()) {
+                stop();
+                assert.deepEqual(play(cue, 1, kind), neutral);
+            }
+        }
+    });
+}
+
+test('金羊灯快速三连仍有完整的敲击反馈，第二、三下不会变成微弱的轻触', (t) => {
+    let now = 0;
+    t.mock.method(Date, 'now', () => now);
+    const { play } = listen('lantern');
+    const [first, body] = play('select', 0, 5);
+    assert.equal(body.path, 'assets/lanternSelect.wav');
+    let rate = first.rate;
+    for (const held of [1, 2]) {
+        now += 140;
+        const [lead] = play('select', held, 5);
+        assert.equal(lead.path, first.path);
+        assert.ok(lead.volume >= first.volume * 0.85);
+        assert.ok(lead.rate > rate);
+        rate = lead.rate;
+    }
+});
+
+for (const theme of ['orchard', 'workshop']) {
+    test(themes[theme].name + '的六组技能按动画起势、命中、收尾，仅响应本主题', () => {
+        const { play } = listen(theme);
+        const impacts = new Set();
+        for (let form = 0; form < 6; form++) {
+            let previous;
+            for (const tier of [0, 1, 2, 3]) {
+                assert.ok(play(theme + 'Rise', form, tier).length);
+                const strike = play(theme + 'Strike', form, tier);
+                impacts.add(strike[0].path);
+                if (previous) {
+                    assert.ok(previous.rate > strike[0].rate);
+                    assert.ok(previous.volume < strike[0].volume);
+                }
+                previous = strike[0];
+                assert.ok(play(theme + 'Tail', form, tier).length);
+            }
+        }
+        assert.equal(impacts.size, 6);
+        for (const other of Object.keys(themes)) {
+            if (theme === other) continue;
+            for (const phase of ['Rise', 'Strike', 'Tail']) {
+                assert.deepEqual(play(other + phase, 0, 2), []);
+            }
+        }
+    });
+}
