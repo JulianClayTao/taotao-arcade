@@ -2,23 +2,35 @@ import { center } from './layout.js';
 import { glint, drawMotif, motifLife } from './motifBurst.js';
 import { blastPalettes } from './themeBurst.js';
 import { landingRandom } from '../utils/pile.js';
+import { timing } from '../config/itemTiming.js';
 import { line, oval, finish, gradient } from '../../../utils/canvas.js';
 
 const turn = Math.PI * 2;
 const milk = '#fffde3';
 const colors = blastPalettes.orchard;
 
+// 果汁和碎屑在破皮、切开或落地时才迸出。其余水果仍在初次碰撞时爆开。
+const splashAt = {
+    4: timing.strawberryPop,
+    5: timing.bananaFirst,
+    7: timing.shellSplit,
+    9: timing.berryFirst,
+    10: timing.seedScatter,
+    11: timing.pearDrop
+};
+
 // 随机数只在触发时使用。重绘和暂停不改粒子的弹道，也不消耗发牌随机数。
 function spray(type, x, y, kind, amount) {
     const win = type === 'win';
     const force = type === 'slam' ? 1.06 + 0.09 * amount : 1;
     const random = landingRandom(Math.floor(17 * x + 37 * y), kind + 1);
-    const count = win ? 72 : Math.round(24 * force);
+    const droplets = !win && kind === 9;
+    const count = win ? 72 : Math.round((droplets ? 11 : 24) * force);
     const bits = [];
     for (let i = 0; i < count; i++) {
         const angle = (turn * (i + random())) / count;
         const spin = (random() - 0.5) * 25;
-        const chunk = i % 5 === 0;
+        const chunk = !droplets && i % 5 === 0;
         const speed = force * (285 + 614 * random());
         let vx = Math.cos(angle) * speed;
         let vy = Math.sin(angle) * speed * 0.87 - 94;
@@ -70,8 +82,8 @@ function pulp(ctx, kind) {
     if (kind === 3 || kind === 7) line(ctx, [0.1, -0.92, 0, 0.39], milk, 0.1);
 }
 
-function fragments(ctx, event) {
-    const { age, bits } = event;
+function fragments(ctx, event, age) {
+    const { bits } = event;
     const win = event.type === 'win';
     const friction = win ? 0.85 : 5.5;
     const travel = (1 - Math.exp(-friction * age)) / friction;
@@ -104,8 +116,8 @@ function fragments(ctx, event) {
 }
 
 // 先拉开有厚度的果汁膜，膜断裂后只保留周围飞散的果粒，给青圈亮面留出视野。
-function splash(ctx, event) {
-    const t = event.age / 0.195;
+function splash(ctx, event, age) {
+    const t = age / 0.195;
     if (t >= 1) return;
     const [, main, light] = colors[event.kind];
     const spread = 1 - (1 - t) ** 3;
@@ -144,11 +156,11 @@ function splash(ctx, event) {
     ctx.restore();
 }
 
-function shock(ctx, event) {
+function shock(ctx, event, age) {
     const [, main, light] = colors[event.kind];
     const waves = event.type === 'slam' ? 2 : 1;
     for (let i = 0; i < waves; i++) {
-        const t = (event.age - i * 0.048) / 0.256;
+        const t = (age - i * 0.048) / 0.256;
         if (t < 0 || t >= 1) continue;
         const r = 16 + event.power * (1 - (1 - t) ** 3) * (111 - i * 22);
         ctx.save();
@@ -289,6 +301,7 @@ export function createFruitBurst() {
     let frame = 0;
 
     function emit(type, x, y, kind = 0, amount = 0, points = []) {
+        if (type === 'listen') type = 'hit';
         if (type === 'trail') {
             addTrail(trails, x, y, kind, frame);
             return;
@@ -327,14 +340,21 @@ export function createFruitBurst() {
             ctx.save();
             ctx.translate(event.x, event.y);
             if (scale !== 1) ctx.scale(scale, scale);
-            if (event.bits) {
-                if (event.type !== 'win') {
-                    shock(ctx, event);
-                    splash(ctx, event);
+            if (!event.bits) pulse(ctx, event);
+            else if (event.type === 'win') fragments(ctx, event, event.age);
+            else {
+                const age = event.age - (splashAt[event.kind] ?? 0);
+                if (age >= 0) {
+                    ctx.save();
+                    if (event.kind === 9 || event.kind === 11) ctx.translate(0, 35);
+                    shock(ctx, event, age);
+                    // 蓝莓保持完整，只在触地时闪出少量露珠。
+                    if (event.kind !== 9) splash(ctx, event, age);
+                    fragments(ctx, event, age);
+                    ctx.restore();
                 }
-                fragments(ctx, event);
-                if (event.type !== 'win') drawMotif(ctx, event, 'orchard', produce);
-            } else pulse(ctx, event);
+                drawMotif(ctx, event, 'orchard', produce);
+            }
             ctx.restore();
         }
         if (caption) {

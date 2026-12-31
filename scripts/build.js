@@ -1,10 +1,11 @@
 import { build, context } from 'esbuild';
 import { existsSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { cp, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 
 import { slicePackages, copySliceAssets, reportSliceSize } from './slicePackage.js';
 import { game } from '../src/config/games.js';
+import { themes } from '../src/games/slice/config/themes.js';
 
 const [target, selected = game.id] = process.argv.slice(2);
 
@@ -30,8 +31,17 @@ async function prepareWechat(dir, groups) {
     let appid = 'touristappid';
     if (typeof project.appid === 'string' && project.appid.trim()) appid = project.appid.trim();
     if (override && override !== 'touristappid') appid = override;
-    if (appid !== project.appid) {
-        await writeFile(file, JSON.stringify({ ...project, appid }, null, 4));
+    // 图片和音效使用动态路径，让工具明确保留主包及各分包中的资源目录。
+    const include = [...(project.packOptions?.include ?? [])];
+    const count = include.length;
+    for (const value of ['assets', ...Object.keys(groups)]) {
+        if (!include.some((item) => item.type === 'folder' && item.value === value)) {
+            include.push({ type: 'folder', value });
+        }
+    }
+    if (appid !== project.appid || count !== include.length) {
+        const packOptions = { ...project.packOptions, include };
+        await writeFile(file, JSON.stringify({ ...project, appid, packOptions }, null, 4));
     }
     if (appid === 'touristappid')
         console.log('使用微信游客配置，接入自己的小游戏请设置 WX_APP_ID 后重新构建。');
@@ -42,12 +52,37 @@ async function prepareWechat(dir, groups) {
     await writeFile(`${dir}/game.json`, JSON.stringify(config, null, 4));
 }
 
+function shareCovers() {
+    const config = process.env.WX_SHARE_COVERS?.trim();
+    if (!config) return {};
+    const covers = JSON.parse(config);
+    const result = {};
+    for (const [theme, cover] of Object.entries(covers)) {
+        if (!Object.keys(themes).includes(theme)) throw new Error('分享图主题无效 ' + theme);
+        if (typeof cover?.id !== 'string' || !cover.id.trim()) {
+            throw new Error('缺少分享图编号 ' + theme);
+        }
+        if (typeof cover.url !== 'string' || !cover.url.startsWith('https://')) {
+            throw new Error('分享图需使用微信审核后的 HTTPS 地址 ' + theme);
+        }
+        result[theme] = { id: cover.id.trim(), url: cover.url.trim() };
+    }
+    return result;
+}
+
 async function bundle(platform) {
     const dir = `dist/${platform}/${game.id}`;
     const entry = platform === 'web' ? 'web' : 'index';
     const groups = platform === 'wechat' ? slicePackages() : null;
     const adUnitId = process.env.WX_REWARDED_AD_UNIT_ID?.trim();
-    const hostArgs = groups ? JSON.stringify(adUnitId || '') + ', ' + JSON.stringify(groups) : '';
+    await mkdir(dir, { recursive: true });
+    const assets = 'src/games/' + game.id + '/assets';
+    const images = await copySliceAssets(assets, dir, groups);
+    const hostArgs = groups
+        ? [adUnitId || '', groups, images, shareCovers(), process.env.WX_GAME_CLUB === '1']
+              .map((arg) => JSON.stringify(arg))
+              .join(', ')
+        : '';
     const options = {
         stdin: {
             contents: `
@@ -67,10 +102,6 @@ async function bundle(platform) {
         charset: 'utf8',
         outfile: `${dir}/game.js`
     };
-    await mkdir(dir, { recursive: true });
-    const assets = `src/games/${game.id}/assets`;
-    if (groups) await copySliceAssets(assets, dir, groups);
-    else await cp(assets, `${dir}/assets`, { recursive: true });
 
     if (platform === 'web') {
         const template = await readFile('src/platforms/index.html', 'utf8');

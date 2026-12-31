@@ -1,6 +1,7 @@
 import { platePoint } from './layout.js';
 import { grades, skills } from '../config/skills.js';
 import { effectTitle } from '../utils/jadePower.js';
+import { echoTime, castBeats } from '../config/castTiming.js';
 import { box, line, oval, label, finish } from '../../../utils/canvas.js';
 
 export const clamp = (n) => Math.min(1, Math.max(0, n));
@@ -29,6 +30,8 @@ export function startCast(step, play, awakened = false) {
         tier,
         age: 0,
         duration,
+        beats: castBeats(theme, power, awakened),
+        nextBeat: 0,
         awakened,
         color: skills[theme].colors[form]
     };
@@ -49,12 +52,32 @@ export function advanceCast(cast, layout, dt, art, play, vibrate) {
     const t = cast.age / cast.duration;
     const { tile, form, tier } = cast;
     const { x, y } = platePoint(tile, layout);
-    const flash = Math.exp(-Math.max(0, t - 0.52) * 13) * (t >= 0.52 ? 1 : 0);
+    // 卡顿后跳过过期的装饰声，命中与觉醒只结算一次。
+    while (cast.nextBeat < cast.beats.length && cast.beats[cast.nextBeat][0] <= t) {
+        const beat = cast.beats[cast.nextBeat++];
+        if (t - beat[0] < 0.09) play('castBeat', beat);
+    }
+    let flash = Math.exp(-Math.max(0, t - 0.52) * 13) * (t >= 0.52 ? 1 : 0);
     if (before < 0.52 && t >= 0.52) {
         play(cast.theme + 'Strike', form, tier);
         vibrate?.(23 + tier * 9);
-        art.resonance.emit(x, y, tile.kind, 4 + tier, form);
+        art.resonance.emit(
+            x,
+            y,
+            tile.kind,
+            4 + tier,
+            form,
+            cast.skill.secret,
+            cast.skill.kinds.includes(10)
+        );
         art.energy.angle = Math.atan2(y - layout.cy, x - 195);
+    }
+    if (cast.skill.secret && t >= echoTime) {
+        flash = Math.max(flash, 0.72 * Math.exp(-(t - echoTime) * 20));
+        if (before < echoTime && before >= 0.52) {
+            vibrate?.(13);
+            if (cast.theme !== 'lantern') art.resonance.emit(x, y, tile.kind, 3, form);
+        }
     }
     if (before < 0.81 && t >= 0.81) play(cast.theme + 'Tail', form, tier);
     if (cast.theme === 'lantern')
@@ -112,8 +135,11 @@ export function moveJade(poses, frame, layout) {
 export function castCaption(ctx, layout, power, awakened = false) {
     const { skill } = power;
     const lantern = power.theme === 'lantern';
-    const y = (layout.trayY - 36 + layout.cy + layout.ry + (lantern ? 29 : 0)) / 2;
-    const grade = skill.epic ? '史诗' : grades[skill.rank];
+    const y = power.returning.length
+        ? Math.max(112, layout.cy - layout.ry + 13)
+        : (layout.trayY - 36 + layout.cy + layout.ry + (lantern ? 29 : 0)) / 2;
+    let grade = skill.epic ? '史诗' : grades[skill.rank];
+    if (skill.secret) grade = '秘技';
     const config = skills[power.theme || 'jade'];
     const { awakening } = config;
     const title = awakened ? awakening : grade + ' · ' + skill.name;

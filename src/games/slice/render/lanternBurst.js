@@ -4,6 +4,7 @@ import { drawRam } from './lanternRam.js';
 import { drawSalute } from './lanternSky.js';
 import { koi, glint, drawBurst } from './motifBurst.js';
 import { coin, glow, lamp, sparks, cracker, envelope } from './lanternMagic.js';
+import { timing } from '../config/itemTiming.js';
 import { line, oval, finish, gradient } from '../../../utils/canvas.js';
 
 const turn = Math.PI * 2;
@@ -26,6 +27,15 @@ function street(ctx, t, spread) {
     }
 }
 
+function lightTail(ctx, x, y, t) {
+    const warmth = 0.65 + 0.35 * Math.abs(Math.cos(21 * t));
+    glow(ctx, x, y, 37, amber, warmth);
+    for (let j = 1; j <= 4; j++) {
+        const size = 5 - j;
+        glint(ctx, x - 1.6 * j * j, y - j * 8, size, size * 1.5, gold);
+    }
+}
+
 function river(ctx, t, spread) {
     for (const offset of [0, 0.24, 0.5]) {
         const u = clamp(t - offset);
@@ -41,7 +51,7 @@ function river(ctx, t, spread) {
         oval(ctx, x, y, 2.6, 4.1, '#57e4ff', ivory, 1, a);
     }
     ctx.scale(1.16, 0.9 + 0.26 * Math.sin(t * Math.PI));
-    koi(ctx, t, spread);
+    koi(ctx, t, spread, lightTail);
 }
 
 // 红包先揭封，再从开口抛出三批不同高度的金币，翻面时露出厚度。
@@ -145,27 +155,39 @@ function treasure(ctx, t, spread, event, produce) {
 }
 
 // 结绳依次解开成四道丝带，金边和青丝沿同一路径穿插，珠子沿绳梢飞出。
-function silk(ctx, t, spread, event, produce) {
-    const reach = 24 + 71 * spread;
-    ctx.rotate(-0.8 + t * 2.5);
+function silk(ctx, t, spread, { age, kind }, produce) {
+    const open = smooth(age / 0.14);
+    const tighten = smooth((age - 0.14) / (timing.knot - 0.14));
+    const reach = 17 + 67 * open - 40 * tighten;
+    ctx.save();
+    ctx.rotate(-0.84 + 0.32 * open + 0.52 * tighten);
     for (let i = 0; i < 4; i++) {
         ctx.rotate(turn / 4);
-        const twist = 41 * Math.cos(6 * t + i * Math.PI);
-        const end = reach * (0.66 + 0.34 * smooth(t * 2));
+        const twist = (1 - tighten) * 17 * Math.sin(t * 7 + i * Math.PI);
         ctx.beginPath();
         ctx.moveTo(0, 0);
-        ctx.bezierCurveTo(27, -reach, end + 21, twist, end, -twist * 0.28);
-        ctx.bezierCurveTo(end - 12, 48, 12, 25, 0, 0);
+        ctx.bezierCurveTo(22, -31, reach, twist - 23, reach, twist);
+        ctx.bezierCurveTo(reach, twist + 24, 16, 25, 0, 0);
         finish(ctx, null, '#704018', 10);
         finish(ctx, null, gold, 8);
         finish(ctx, null, i % 2 ? '#00b399' : '#037d72', 5);
         finish(ctx, null, '#96ffdb', 1);
-        const x = end + 46 * smooth((t - 0.52) * 2);
-        oval(ctx, x, -twist * 0.28, 6, 6, amber, gold, 2);
-        glint(ctx, x - 1, -twist * 0.28 - 2, 4, 6, ivory);
     }
-    ctx.rotate(-t * 4);
-    drawProduce(ctx, produce, event.kind, 0, 0, 62 * (1 - 0.75 * t));
+    ctx.restore();
+
+    const elapsed = age - timing.knot;
+    const settle = Math.sin(clamp(elapsed / 0.13) * Math.PI);
+    const y = 27 + 28 * tighten - 6 * settle;
+    const x = (1 - t) * 17 * Math.sin(11 * t);
+    line(ctx, [0, 0, x, y], '#97410d', 5);
+    line(ctx, [0, 0, x, y], gold, 2.5);
+    for (let i = -3; i <= 3; i++) {
+        const end = x * 1.6 + i * (2.7 + 1.6 * settle);
+        line(ctx, [x, y, end, y + 26 - Math.abs(i)], i % 2 ? '#038477' : '#23cfaf', 3);
+    }
+    drawProduce(ctx, produce, kind, 0, -4, 59);
+    oval(ctx, x, y, 8, 8, gradient(ctx, y - 8, y + 8, '#9bffe2', '#00755e'), gold, 2);
+    glint(ctx, x - 2, y - 3, 2 + 8 * settle, 3 + 10 * settle, ivory);
 }
 
 // 橘瓣沿切线翻开，果汁比果肉飞得远，叶子留在两股汁液之间。
@@ -209,7 +231,13 @@ function citrus(ctx, t, spread) {
 // 青花盘接住三颗弹起的饺子，水汽在落盘后继续上升。
 function jiaozi(ctx, t, spread, event, produce) {
     const width = 14 + spread * 43;
-    const y = 24 + 4 * Math.sin(17 * t);
+    const elapsed = event.age - timing.plate;
+    const settle = Math.sin(Math.PI * clamp(elapsed / 0.096));
+    const y = 24 + 4 * settle;
+    if (elapsed > 0 && elapsed < 0.14) {
+        const u = elapsed / 0.14;
+        oval(ctx, 0, y, width + 39 * u, 16 + 14 * u, null, gold, 3 * (1 - u));
+    }
     oval(ctx, 0, y + 5, width, 13, '#bfeeff', '#2c689d', 2);
     oval(ctx, 0, y, width, 13, ivory, gold, 2);
     oval(ctx, 0, y, width * 0.88, 10, '#cbe8ff', '#337cb5', 2);
@@ -223,8 +251,8 @@ function jiaozi(ctx, t, spread, event, produce) {
         ctx.bezierCurveTo(x - sway * 2, high + 31, x + sway * 2, high + 28, x, high);
         finish(ctx, null, '#fff8d688', 12 * (1 - t));
         finish(ctx, null, '#fffffff2', 4 * (1 - t));
-        const bounce = Math.sin(Math.PI * Math.min(1, t * 1.48 + 0.08 * i));
-        const height = (i ? 38 : 66) * bounce + 10 * Math.max(0, Math.sin((t - 0.68) * 14));
+        const bounce = Math.sin(Math.PI * clamp(event.age / timing.plate));
+        const height = (i ? 38 : 66) * bounce + 5 * settle;
         oval(ctx, x, y, 11 - 6 * bounce, 3, '#12457457');
         ctx.save();
         ctx.translate(x, y - 12 - height);
@@ -320,9 +348,24 @@ export const lanternBursts = [
     { life: 0.54, draw: treasure },
     { life: 0.45, draw: lion },
     { life: 0.54, draw: silk },
-    { life: 1, draw: drawSalute },
+    { life: 1, draw: drawSalute, tap: drawFuse },
     { life: 0.45, draw: blessing }
 ];
+
+// 轻点只点亮引线，火箭和开花保留给消除。
+function drawFuse(ctx, { age, life }) {
+    const t = age / life;
+    const u = smooth(t * 1.4);
+    const x = 25 - 20 * u;
+    const y = -36 + 18 * u;
+    ctx.globalAlpha *= 1 - smooth((t - 0.58) / 0.42);
+    line(ctx, [4, -17, x, y], '#74380a', 4);
+    line(ctx, [4, -17, x, y], gold, 1.8);
+    glow(ctx, x, y, 29, amber);
+    sparks(ctx, x, y, t, 33, 9, amber);
+    sparks(ctx, x, y, (t - 0.23) * 1.4, 26, 8, gold, 1.5);
+    glint(ctx, x, y, 5, 9, ivory);
+}
 
 export function drawLanternBurst(ctx, event, produce, preview) {
     const draw = lanternBursts[event.kind]?.draw;

@@ -39,23 +39,7 @@ function raisedLabel(ctx, text, x, y, size, color) {
 }
 
 function header(ctx, board, logo, style, practice) {
-    if (logo) drawLogo(ctx, logo, 10, 0, 94, 47);
-    else {
-        ctx.save();
-        ctx.translate(55, 25);
-        ctx.rotate(-0.075);
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        ctx.font = '900 33px "Microsoft YaHei", "PingFang SC", sans-serif';
-        ctx.lineWidth = 6;
-        ctx.strokeStyle = '#053d38';
-        ctx.strokeText('碰局', 0, 3);
-        ctx.strokeStyle = '#fff5c3';
-        ctx.strokeText('碰局', 0, -1);
-        ctx.fillStyle = gradient(ctx, -17, 13, '#ffb30d', '#dd3d00');
-        ctx.fillText('碰局', 0, -1);
-        ctx.restore();
-    }
+    drawLogo(ctx, logo, 69, 21, 122);
     const remaining = board.tiles.length + board.tray.length;
     button(ctx, center, 20.5, 87, 28.5, 14.25, style);
     raisedLabel(ctx, '第 ' + (board.level + 1) + ' 关', center, 20, 18.2, style.ink);

@@ -1,0 +1,25 @@
+// 从触发消除开始计秒。动画落点和音效用同一个时间，变速、暂停时一起推进。
+export const timing = {
+    strawberryPop: 0.086,
+    bananaFirst: 0.134,
+    bananaNext: 0.235,
+    shellSplit: 0.093,
+    berryFirst: 0.19,
+    berryNext: 0.34,
+    seedScatter: 0.145,
+    pearDrop: 0.25,
+    pistonReturn: 0.152,
+    pistonStrike: 0.295,
+    boltLock: 0.234,
+    leverLock: 0.18,
+    coilArc: 0.136,
+    keyFirst: 0.092,
+    keyNext: 0.213,
+    keyRelease: 0.278,
+    valveLeft: 0.108,
+    valveRight: 0.193,
+    fanStart: 0.063,
+    plate: 0.292,
+    knot: 0.304,
+    salute: 0.29
+};

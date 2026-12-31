@@ -4,6 +4,7 @@ import { alloy } from './vessel.js';
 import { capacity } from '../utils/board.js';
 import { themes } from '../config/themes.js';
 import { box, line, oval, label, finish, gradient } from '../../../utils/canvas.js';
+import { drawLogo } from '../services/themeImages.js';
 
 export const lanternMeterY = 58;
 const gold = '#ffd77a';
@@ -11,11 +12,11 @@ const pearl = '#fff6c2';
 const shadow = '#351509';
 
 // 主题名、开局按钮两端共用同一对如意云头。
-export function cloudTrim(ctx, distance, y) {
+export function cloudTrim(ctx, distance, y, scaleX = 1) {
     for (const sign of [-1, 1]) {
         ctx.save();
         ctx.translate(center + sign * distance, y);
-        ctx.scale(sign, 1);
+        ctx.scale(sign * scaleX, 1);
         ctx.beginPath();
         ctx.moveTo(0, 0);
         ctx.quadraticCurveTo(5, 0, 7, -3);
@@ -45,10 +46,9 @@ export function goldButton(ctx, x, y, radius) {
 }
 
 function header(ctx, state, logo) {
-    if (logo) ctx.drawImage(logo, 8, 0, 80, 41);
-    else gild(ctx, '碰局', 21, 30, shadow, 48);
+    drawLogo(ctx, logo, 57, 21, 100);
     if (!state.practice) {
-        cloudTrim(ctx, 48, 19);
+        cloudTrim(ctx, 48, 19, 0.76);
         gild(ctx, themes.lantern.name, 20, 21, shadow);
     }
     goldButton(ctx, 366, 21, 16.5);

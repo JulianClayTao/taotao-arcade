@@ -174,10 +174,9 @@ function readHistory(data, current) {
     return moves;
 }
 
-export function readChallenge(data, modern) {
+export function readChallenge(data) {
     if (data?.version !== 1 || !Object.keys(themes).includes(data.theme)) return null;
     const { theme, spin, started, left, uses, pending } = data;
-    if (!modern && theme === 'lantern') return null;
     if (!Number.isFinite(spin) || Math.abs(spin) > 2 * Math.PI || typeof started !== 'boolean')
         return null;
     if (!Number.isFinite(left) || left < 0 || left > levels[1].time) return null;

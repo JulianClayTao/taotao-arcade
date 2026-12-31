@@ -17,9 +17,9 @@ test('在图谱里练习换点、取消和双龙觉醒，退出后原局与收�
     tap(195, 395);
     tap(286, 641);
     advance(1400);
-    assert.ok(frame.labels.includes('试招 · 梅花回春'));
+    assert.ok(frame.labels.includes('试招 · 白鹿回春'));
     const options = frame.items
-        .filter((p) => p.tile.kind === 5 && p.y < 500)
+        .filter((p) => p.tile.kind === 9 && p.y < 500)
         .sort((a, b) => a.x - b.x);
     assert.equal(options.length, 3);
     const [left, , right] = options;
@@ -36,7 +36,7 @@ test('在图谱里练习换点、取消和双龙觉醒，退出后原局与收�
     advance(5900);
     assert.ok(frame.items.some((p) => p.tile.id === left.tile.id));
     assert.ok(!frame.items.some((p) => p.tile.id === right.tile.id));
-    // 右边的爆点会顺便揭开蝴蝶，保留的对子继续接力，灯笼则由梅花放回盘面。
+    // 右边的爆点会顺便揭开祥云，保留的对子继续接力，莲蓬则由白鹿放回盘面。
     assert.ok(frame.items.some((p) => p.tile.id === 55 && p.y < 500));
     assert.ok(frame.items.every((p) => p.y < 500));
     assert.ok(frame.labels.includes('剩 29 个'));

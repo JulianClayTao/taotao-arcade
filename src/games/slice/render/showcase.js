@@ -8,6 +8,7 @@ import { createLanternSky } from './lanternSky.js';
 import { createPractice } from './jadePractice.js';
 import { skills } from '../config/skills.js';
 import { themes } from '../config/themes.js';
+import { game } from '../../../config/games.js';
 
 // 谢幕独立持有背景波纹和容器能量，图谱重播不会推进原对局。
 function curtain(ctx, layout, art, produce, show, dt, play, vibrate) {
@@ -54,7 +55,7 @@ export function createShowcase(state, storage, createCanvas, play, vibrate, stop
         const { theme } = state;
         show = {
             age: 0,
-            intro: 0,
+            intro: skill ? 0 : 1,
             poses: new Map(),
             skill,
             preview,
@@ -63,8 +64,12 @@ export function createShowcase(state, storage, createCanvas, play, vibrate, stop
             best: state.best,
             left: Math.ceil(state.left),
             date: state.stats.day,
+            share: !preview && state.canShare,
             download: !preview && !!storage.savePoster
         };
+        show.resonance = theme === 'lantern' ? createLanternSky(play) : createResonance(theme);
+        // 缺少组合技记录的续局仍能清盘。跳过施法动画，保留真实战绩和庆典。
+        if (!skill) return;
         const power = {
             theme,
             skill,
@@ -76,7 +81,6 @@ export function createShowcase(state, storage, createCanvas, play, vibrate, stop
         const tile = { id: 0, x: theme === 'lantern' ? -0.7 : 0, y: 0, z: 0, kind: skill.kinds[2] };
         show.hero = startCast({ power, tile }, play);
         show.hero.duration = theme === 'lantern' ? 2.46 : 2;
-        show.resonance = theme === 'lantern' ? createLanternSky(play) : createResonance(theme);
         vibrate?.(28);
     }
 
@@ -90,7 +94,8 @@ export function createShowcase(state, storage, createCanvas, play, vibrate, stop
         if (id === 'poster') {
             if (!show?.download) return;
             const poster = posterCanvas(createCanvas, art, show);
-            const filename = '碰局-' + themes[state.theme].name + '-' + show.skill.name + '.png';
+            const title = show.skill?.name ?? '双关通关';
+            const filename = game.title + '-' + themes[state.theme].name + '-' + title + '.png';
             show.notice = storage.savePoster(poster, filename) ? '已发起下载' : '请截图留念';
         } else if (id === 'replay' || id === 'show') {
             if (state.theme === 'lantern') stopSound();
@@ -98,8 +103,9 @@ export function createShowcase(state, storage, createCanvas, play, vibrate, stop
         } else if (id === 'back') {
             if (state.theme === 'lantern') stopSound();
             show = null;
-        } else if (id.startsWith('demo')) {
-            const skill = sampleSkill(state.theme, Number(id.slice(4)));
+        } else if (id === 'secret' || id.startsWith('demo')) {
+            const form = id === 'secret' ? id : Number(id.slice(4));
+            const skill = sampleSkill(state.theme, form);
             practice = createPractice(skill, art, play, vibrate);
         } else return id;
     }
@@ -128,6 +134,7 @@ export function createShowcase(state, storage, createCanvas, play, vibrate, stop
                 return act(show ? 'back' : 'close', art);
             }
             if (event.type === 'cancel') held = null;
+            if (event.type === 'move' && held === 'share' && hit(layout, p) !== held) held = null;
             if (event.type === 'down') held = hit(layout, p);
             if (event.type !== 'up') return;
             const id = held;
@@ -147,16 +154,17 @@ export function createShowcase(state, storage, createCanvas, play, vibrate, stop
             if (show) {
                 show.age += dt;
                 const { age, skill } = show;
+                const rank = skill?.rank ?? 0;
                 if (age - dt < 0.43 && age >= 0.43) {
-                    play('crown', skill.rank, skill.kinds[1]);
-                    vibrate?.(16 + skill.rank * 8);
+                    play('crown', rank, skill?.kinds[1]);
+                    vibrate?.(16 + rank * 8);
                 }
-                if (age - dt < 1.3 && age >= 1.3) play('finish', skill.rank, skill.kinds[2]);
+                if (age - dt < 1.3 && age >= 1.3) play('finish', rank, skill?.kinds[2]);
                 drawVictory(ctx, art, h, show);
                 return true;
             }
             ctx.drawImage(state.home ? art.hall : art.table, 0, 0, 390, h);
-            drawSkillBook(ctx, state, layout, art);
+            drawSkillBook(ctx, state, layout, art, held);
             return false;
         }
     };

@@ -20,6 +20,35 @@ function imagesWithFailure(t, missing) {
     };
 }
 
+test('冷启动可查适龄说明，交互不穿透，返回大厅后仍可查看', async (t) => {
+    const saved = { concealed: { level: 0, unlocked: 0 } };
+    const { game, frame, tap, advance } = await openSlice(t, null, { saved, openLobby: false });
+    assert.ok(frame.labels.includes('健康游戏忠告'));
+    assert.ok(frame.labels.includes('合理安排时间，享受健康生活。'));
+    assert.equal(game.hit(195, 530), false);
+    game.input({ type: 'down', x: 195, y: 645 });
+    game.input({ type: 'cancel' });
+    game.input({ type: 'up', x: 195, y: 645 });
+    advance(300);
+    assert.ok(frame.labels.includes('进入游戏'));
+
+    tap(69, 507);
+    assert.ok(frame.labels.includes('适合 16 周岁及以上用户'));
+    assert.equal(game.hit(195, 530), false);
+    tap(195, 645);
+    assert.ok(frame.labels.includes('进入游戏'));
+    tap(195, 645);
+    assert.ok(frame.labels.includes('开始挑战'));
+    tap(296, 34);
+    assert.ok(frame.labels.includes('适合 16 周岁及以上用户'));
+    game.input({ type: 'key', key: 'Escape' });
+    game.suspend();
+    advance(100);
+    assert.ok(frame.labels.includes('开始挑战'));
+    assert.ok(!frame.labels.includes('进入游戏'));
+    assert.deepEqual(frame.saved, saved);
+});
+
 test('其它主题载入失败仍可玩果园，切换失败保留当前主题，点同一按钮重试', async (t) => {
     const source = imagesWithFailure(t, 'assets/town.webp');
     const { frame, game, tap, advance } = await openSlice(t, null, source);
@@ -43,13 +72,20 @@ test('其它主题载入失败仍可玩果园，切换失败保留当前主题�
 test('初次进入直接加载果园，当前主题失败可以点击重试', async (t) => {
     const source = imagesWithFailure(t, 'assets/produce.webp');
     const { frame, game, tap, advance } = await openSlice(t, null, { ...source, openLobby: false });
-    assert.equal(source.paths.length, 5);
+    assert.equal(source.paths.length, 9);
+    assert.ok(source.paths.includes('assets/age16.webp'));
+    assert.ok(source.paths.includes('assets/orchardTitle.webp'));
+    assert.ok(source.paths.includes('assets/orchardShelf.webp'));
+    assert.ok(source.paths.includes('assets/orchardSkills.webp'));
     assert.ok(frame.labels.includes('载入失败，点此重试'));
+    assert.ok(frame.labels.includes('图片读取 · produce'));
     source.recover();
     tap(195, 346);
     await new Promise(setImmediate);
     advance(1000);
     assert.equal(game.backdrop.path, 'assets/kitchen.webp');
-    assert.equal(source.paths.length, 6);
+    assert.equal(source.paths.length, 10);
+    assert.equal(source.paths.filter((path) => path === 'assets/orchardShelf.webp').length, 1);
+    assert.equal(source.paths.filter((path) => path === 'assets/orchardSkills.webp').length, 1);
     assert.equal(frame.atlas, 'assets/produce.webp');
 });

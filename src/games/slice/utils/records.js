@@ -1,4 +1,4 @@
-import { recipe } from './fusion.js';
+import { recipe, recipeById } from './fusion.js';
 import { kindCount } from '../config/levels.js';
 import { themes } from '../config/themes.js';
 
@@ -30,14 +30,15 @@ export function readSkill(theme, skill) {
     return restored;
 }
 
-function readRecipes(entries) {
+function readRecipes(theme, entries) {
     if (!Array.isArray(entries)) return [];
     const found = new Map();
     for (const item of entries) {
         if (!Number.isInteger(item?.id) || item.id < 1 || item.id > 220) continue;
-        const { id, form } = item;
-        if (Number.isInteger(form) && form >= 0 && form < 6) found.set(id, { id, form });
-        else if (form == null && !found.has(id)) found.set(id, { id });
+        // 保留以往收集的编号；技能调整后，按同一组材料重新点亮对应图谱。
+        const { id } = item;
+        if (found.has(id)) continue;
+        found.set(id, { id, form: recipeById(theme, id).form });
     }
     return [...found.values()];
 }
@@ -75,7 +76,7 @@ export function readRecords(data) {
     const collections = {};
     const recipes = {};
     for (const theme of Object.keys(themes)) {
-        recipes[theme] = readRecipes(data?.recipes?.[theme]);
+        recipes[theme] = readRecipes(theme, data?.recipes?.[theme]);
         // 旧版只有果园有图鉴。继续使用 seen，避免新旧客户端互相覆盖收集记录。
         const saved = data?.collections?.[theme];
         const history = saved ?? (theme === 'orchard' ? data : null);

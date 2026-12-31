@@ -1,18 +1,28 @@
+import sharp from 'sharp';
+import { tmpdir } from 'node:os';
+import { join, dirname } from 'node:path';
 import test from 'node:test';
-import { readdir } from 'node:fs/promises';
+import { rm, mkdir, mkdtemp, readdir, readFile, realpath, writeFile } from 'node:fs/promises';
 import assert from 'node:assert/strict';
 
 import { watchTimers } from './utils/watchTimers.js';
-import { slicePackages, includeSliceAsset } from '../scripts/slicePackage.js';
+import { slicePackages, copySliceAssets, includeSliceAsset } from '../scripts/slicePackage.js';
 import { createPackages } from '../src/platforms/wechatPackages.js';
 import { themes } from '../src/games/slice/config/themes.js';
 import { createJadeAudio } from '../src/games/slice/utils/jadeAudio.js';
 import { filesFor } from '../src/games/slice/services/themeImages.js';
 
-test('素材目录仅保留四主题和兼容画面实际使用的图片及音效', async () => {
-    const required = new Set(filesFor('jade', false));
+test('素材目录仅保留当前主题实际使用的图片及音效', async () => {
+    const required = new Set();
     for (const theme of Object.keys(themes)) {
-        for (const file of filesFor(theme, true)) required.add(file);
+        for (const file of filesFor(theme)) required.add(file);
+        const card = theme + 'Share.jpg';
+        required.add(card);
+        const bytes = await readFile(new URL('../src/games/slice/assets/' + card, import.meta.url));
+        const { format, width, height } = await sharp(bytes).metadata();
+        assert.deepEqual([format, width, height], ['jpeg', 500, 400]);
+        assert.ok(bytes.length < 58000);
+
         createJadeAudio((path) => {
             required.add(path.slice('assets/'.length));
         }, theme);
@@ -33,6 +43,35 @@ test('微信包排除已停用的音效和开发者配置', () => {
         'local/Project.backup.JSON'
     ]) {
         assert.equal(includeSliceAsset('assets/' + name), false, name);
+    }
+});
+
+test('浏览器重新构建只清除已停用的音效，保留其他文件和源码', async () => {
+    const cwd = process.cwd();
+    const temp = await realpath(tmpdir());
+    const root = await mkdtemp(join(temp, 'taotao-assets-'));
+    try {
+        process.chdir(root);
+        const dir = join('dist', 'web', 'slice');
+        const assets = join(dir, 'assets');
+        await mkdir(assets, { recursive: true });
+        await mkdir('source');
+        await writeFile('source/hit.wav', 'current');
+        await writeFile('source/brand.webp', 'image');
+        await writeFile(join(assets, 'hit.wav'), 'previous');
+        await writeFile(join(assets, 'removed.wav'), 'unused');
+        await writeFile(join(assets, 'notes.txt'), 'keep');
+
+        await assert.rejects(copySliceAssets('source', 'source', null), /输出目录/);
+        await copySliceAssets('source', dir, null);
+        await copySliceAssets('source', dir, null);
+        assert.deepEqual((await readdir(assets)).sort(), ['brand.webp', 'hit.wav', 'notes.txt']);
+        assert.equal(await readFile(join(assets, 'hit.wav'), 'utf8'), 'current');
+        assert.equal(await readFile(join(assets, 'notes.txt'), 'utf8'), 'keep');
+        assert.deepEqual((await readdir('source')).sort(), ['brand.webp', 'hit.wav']);
+    } finally {
+        process.chdir(cwd);
+        if (dirname(await realpath(root)) === temp) await rm(root, { recursive: true });
     }
 });
 

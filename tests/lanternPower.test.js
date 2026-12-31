@@ -41,12 +41,7 @@ test('灯映长街只在演出时透视三只锦囊，落地后仍保持原朝�
     const { first, power, board, center } = cast(0);
     assert.equal(power.targets.length, 3);
     assert.deepEqual(first.board, resolve(board, center).board);
-    const layout = measure(
-        { width: 390, height: 693, left: 0, right: 0, top: 0, bottom: 0 },
-        0,
-        true,
-        1
-    );
+    const layout = measure({ width: 390, height: 693, left: 0, right: 0, top: 0, bottom: 0 }, 0, 1);
     for (const t of [0.6, 1]) {
         const poses = positions(first.board, layout);
         moveJade(poses, { ...platePoint(center, layout), t, power, fade: 1 }, layout);

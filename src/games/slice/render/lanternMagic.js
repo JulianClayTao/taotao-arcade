@@ -283,7 +283,12 @@ function mint(ctx, frame, targets, produce) {
         ctx.restore();
     }
     if (t < 0.52) return;
-    for (const p of targets) mark(ctx, p, age, gold);
+    for (const [i, p] of targets.entries()) {
+        const q = clamp((t - 0.52 - i * 0.035) / 0.19);
+        const tip = arc(frame, p, q, sides[i % 2] * 25, 42);
+        coin(ctx, tip.x, tip.y, age * 18 + i, 1.2 * Math.sin(Math.PI * q));
+        if (q > 0.75) mark(ctx, p, age, gold);
+    }
 }
 
 export function cracker(ctx, x, y, angle) {
@@ -302,10 +307,39 @@ export function cracker(ctx, x, y, angle) {
     ctx.restore();
 }
 
-function firecrackers(ctx, frame, targets) {
+function firecrackers(ctx, frame, targets, produce) {
     const { age, t, x, y } = frame;
     const extend = smooth(t * 5);
     const flame = clamp((t - 0.19) / 0.33);
+    if (frame.skill.secret && t > 0.34) {
+        for (let i = -1; i <= 1; i++) {
+            const angle = i * 0.49;
+            const start = { x: x + i * 22, y: y - 15 };
+            const q = clamp((t - 0.52 - Math.abs(i) * 0.04) / 0.24);
+            const end = { x: center + 127 * i, y: 70 + 24 * Math.abs(i) };
+            ctx.save();
+            ctx.translate(start.x, start.y);
+            ctx.rotate(angle);
+            const size = 54 * smooth((t - 0.34) * 6) * (1 - q * q);
+            if (size > 0) drawProduce(ctx, produce, 10, 0, 0, size);
+            ctx.restore();
+            if (q > 0 && q < 1) {
+                const tip = filament(ctx, start, end, q, i * 21, 31, i ? scarlet : gold);
+                glow(ctx, tip.x, tip.y, 33, amber);
+                glint(ctx, tip.x, tip.y, 9, 17, pearl);
+            }
+            sparks(
+                ctx,
+                end.x,
+                end.y,
+                (t - 0.76 - Math.abs(i) * 0.04) * 5,
+                88,
+                27,
+                i ? scarlet : gold,
+                i + 1
+            );
+        }
+    }
     const strand = (q) => ({
         x: x + Math.sin(12 * age + 6 * q) * 13 * q + (center - x) * 0.38 * q,
         y: y - Math.min(165, y - 67) * q * extend
@@ -382,31 +416,41 @@ export function envelope(ctx, x, y, size, tilt, open) {
 
 function hongbao(ctx, frame, layout, targets) {
     const { x, y, t, age } = frame;
-    for (let i = 0; i < 15; i++) {
-        const q = (t - 0.037 * i) / 0.68;
+    for (let i = 0; i < 7; i++) {
+        const q = (t - 0.063 * i) / 0.68;
         if (q < 0 || q > 1) continue;
         const u = 28 + ((i * 139) % 341) + 22 * Math.sin(i + q * 8);
         const v = 54 + q * (layout.trayY - 105);
         const angle = Math.cos(i + q * 7);
-        const size = (0.4 + 0.18 * Math.sin(2 * i)) * Math.sin(q * Math.PI);
+        const size = (0.38 + 0.15 * Math.sin(2 * i)) * Math.sin(q * Math.PI);
         envelope(ctx, u, v, size, angle * 0.76, 0);
     }
-    const drop = smooth(t / 0.51);
-    const py = 68 + (y - 68) * drop;
-    const px = center + (x - center) * drop + Math.sin(t * 12) * 26 * (1 - drop);
-    const open = smooth((t - 0.45) / 0.1);
-    const size = 1.48 * (1 - smooth((t - 0.56) / 0.17));
-    if (size) {
-        glow(ctx, px, py, 98, scarlet, 0.57);
-        envelope(ctx, px, py, size, 0.25 * Math.sin(age * 6), open);
-        glint(ctx, px, py - size * (23 + 15 * open), 7 + open * 12, 9 + open * 20, pearl);
-    }
-    for (const [i, p] of targets.entries()) {
-        const u = smooth((t - 0.5 - i * 0.04) / 0.29);
-        if (!u) continue;
-        const tip = filament(ctx, frame, p, u, sides[i % 2] * 59, 40, amber);
-        glow(ctx, tip.x, tip.y, 37, amber, 0.85);
-        if (u > 0.92) mark(ctx, p, age, gold);
+    const fall = smooth(t / 0.35);
+    const source = {
+        x: center + (x - center) * fall + Math.sin(t * 12) * 26 * (1 - fall),
+        y: 72 + (y - 72) * fall
+    };
+    const collect = smooth((t - 0.32) / 0.2);
+    const open = smooth((t - 0.39) / 0.13);
+    for (const [i, p] of (targets.length ? targets : [frame]).entries()) {
+        const side = sides[i % 2];
+        const destination = { x: Math.min(360, Math.max(30, p.x + side * 27)), y: p.y - 41 };
+        const tip = arc(source, destination, collect, side * 33, 15);
+        const size = (1.32 - collect * 0.54) * (1 - smooth((t - 0.69) / 0.23));
+        if (size > 0) {
+            glow(ctx, tip.x, tip.y, 76 * size, scarlet, 0.56);
+            envelope(ctx, tip.x, tip.y, size, 0.24 * Math.sin(age * 6), open);
+            glint(ctx, tip.x, tip.y - size * (23 + 15 * open), 9, 15, pearl);
+        }
+        if (t > 0.41) {
+            const q = smooth((t - 0.41) / 0.11);
+            filament(ctx, tip, p, q, side * 12, 17, amber);
+            if (q === 1) mark(ctx, p, age, gold);
+            if (t > 0.52) {
+                const v = arc(p, frame, smooth((t - 0.52) / 0.41), -side * 58, 48);
+                coin(ctx, v.x, v.y, age * 13, 0.83);
+            }
+        }
     }
 }
 
@@ -442,7 +486,7 @@ function ramProcession(ctx, frame, layout, targets) {
     }
     // 起跳点跟随玩家选择。三盏羊灯在空中展开，靠边起跳也不会飞出屏外。
     for (let i = 2; i >= 0; i--) {
-        const rise = smooth((t - 0.02 - 0.042 * i) / 0.41);
+        const rise = smooth((t - 0.02 - 0.06 * i) / (0.24 + 0.07 * i));
         if (!rise) continue;
         const departure = smooth((t - 0.67) / 0.33);
         const phase = age * 9 + i * 1.59;
@@ -496,7 +540,7 @@ export function lanternMagic(ctx, frame, layout, poses, art) {
     if (form === 0) lightStreet(ctx, frame, layout, targets);
     if (form === 1) koiLeap(ctx, frame, layout, poses, targets);
     if (form === 2) mint(ctx, frame, targets, art.produce);
-    if (form === 3) firecrackers(ctx, frame, targets);
+    if (form === 3) firecrackers(ctx, frame, targets, art.produce);
     if (form === 4) hongbao(ctx, frame, layout, targets);
     if (form === 5) ramProcession(ctx, frame, layout, targets);
     impact(ctx, frame);

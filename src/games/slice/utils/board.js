@@ -53,7 +53,7 @@ function arrangeOpening(tiles, visible, groups, random) {
     }
 }
 
-export function setup(level = 0, random = Math.random, fruit = false) {
+export function setup(level = 0, random = Math.random) {
     const config = levels[level];
     const { layers, patterns } = config;
     const tiles = [];
@@ -84,8 +84,7 @@ export function setup(level = 0, random = Math.random, fruit = false) {
     const buried = tiles.filter((tile) => surface.get(position(tile)) !== tile);
     const fixed = new Set(config.opening);
     // 各主题的包裹都不透明，调整表层可见数量，仍保留两组起手三消。
-    const fruitGroups = fruit && config.fruitGroups;
-    cover(visible, config, fixed, random, config.blind, fruitGroups);
+    cover(visible, config, fixed, random, config.blind, config.openingGroups);
     if (config.opening) {
         cover(buried, config, fixed, random);
     } else {
@@ -104,7 +103,7 @@ export function setup(level = 0, random = Math.random, fruit = false) {
             random,
             config.bottomBlind
         );
-        arrangeOpening(tiles, visible, fruitGroups || config.openingGroups, random);
+        arrangeOpening(tiles, visible, config.openingGroups, random);
     }
     const blastSeed = Math.floor(random() * 4294967296);
     return { level, tiles, tray: [], blastSeed };

@@ -12,9 +12,29 @@ import {
     freeSlots,
     previewBlast
 } from '../src/games/slice/utils/board.js';
-import { tileSides } from '../src/games/slice/render/faces.js';
 import { levels, kindCount } from '../src/games/slice/config/levels.js';
-import { tileAt, measure, platePoint } from '../src/games/slice/render/layout.js';
+import { measure, positions, platePoint } from '../src/games/slice/render/layout.js';
+import { fruitItem, createProduce } from '../src/games/slice/render/produce.js';
+import { drawOrchard } from '../src/games/slice/render/fruitScene.js';
+
+const view = { width: 390, height: 844, left: 0, right: 0, top: 0, bottom: 0 };
+
+// 无离屏画布时，绘制排序和点选都走游戏的实物路径。
+function drawPile(t, board, layout, poses = positions(board, layout)) {
+    const gradient = () => ({ addColorStop() {} });
+    const ctx = new Proxy(
+        { createLinearGradient: gradient, createRadialGradient: gradient },
+        { get: (target, key) => target[key] ?? (() => {}) }
+    );
+    const { theme } = layout;
+    const { tools, time } = levels[board.level];
+    const state = { theme, board, uses: tools, left: time, pouring: 1.13 };
+    const art = { theme, energy: {}, resonance: { draw() {}, trails() {} } };
+    const renderer = createProduce(() => null, art);
+    t.after(renderer.dispose);
+    drawOrchard(ctx, state, layout, art, renderer, poses, 1, null, null, 0);
+    return (x, y) => renderer.pick(board, x, y)?.tile ?? null;
+}
 
 function seeded(seed = 83) {
     return () => {
@@ -53,7 +73,7 @@ function verify(board) {
     for (const { x, y, z } of tops) assert.equal(z, columns.get(x + y * 7).length - 1);
 }
 
-test('未满七槽时腾槽不改变盘面，满槽时只退末三张且不保留旧位移', () => {
+test('未满七槽时腾槽不改变盘面，满槽时只退末三件且不保留旧位移', (t) => {
     let board = setup(1, seeded());
     for (let i = 0; i < 7; i++) {
         assert.equal(freeSlots(board), board);
@@ -88,19 +108,21 @@ test('未满七槽时腾槽不改变盘面，满槽时只退末三张且不保�
         for (const other of returned.slice(0, index)) {
             assert.ok(Math.hypot(item.x - other.x, item.y - other.y) >= 2);
         }
-        for (const spin of [0, 1, 2, 3, 4, 5]) {
-            const view = { width: 390, height: 844, left: 0, right: 0, top: 0, bottom: 0 };
-            const layout = measure(view, spin);
-            const p = platePoint(item, layout);
-            assert.equal(tileAt(next, layout, p.x, p.y), item);
-        }
         assert.ok(resolve(next, item.id));
+    }
+    for (const spin of [0, 1, 2, 3, 4, 5]) {
+        const layout = measure(view, spin, next.level, 'jade');
+        const pick = drawPile(t, next, layout);
+        for (const item of returned) {
+            const p = platePoint(item, layout);
+            assert.equal(pick(p.x, p.y), item);
+        }
     }
     assert.equal(freeSlots(next), next);
     verify(next);
 });
 
-test('残局腾槽优先放到不同的空位，不覆盖已有明牌', () => {
+test('残局腾槽优先放到不同的空位，不覆盖已经露出的物件', () => {
     const board = {
         level: 1,
         tray: [0, 0, 1, 1, 2, 2, 3].map((kind, i) => tile(i + 1, kind)),
@@ -113,7 +135,7 @@ test('残局腾槽优先放到不同的空位，不覆盖已有明牌', () => {
     verify(next);
 });
 
-test('首关两竹、两鱼、三梅，在第七格引爆三次，连续消掉九张', () => {
+test('云海首关收两节竹子、两尾锦鲤和三朵梅花，在第七格引爆三次，连续消掉九件', () => {
     let board = setup(0, seeded());
     assert.equal(board.tiles.length, 27);
     assert.equal(exposed(board).length, 21);
@@ -147,7 +169,7 @@ test('首关两竹、两鱼、三梅，在第七格引爆三次，连续消掉�
     }
 });
 
-test('挑战关每局重排，十二种花色都按三张成组，三个道具各一次', () => {
+test('挑战关每局重排，十二种物件都按三件成组，三个道具各一次', () => {
     const left = setup(1, seeded(425));
     const right = setup(1, seeded(933));
     const kinds = (board) => board.tiles.map((item) => item.kind);
@@ -159,7 +181,7 @@ test('挑战关每局重排，十二种花色都按三张成组，三个道具�
     }
 });
 
-test('挑战关每次开局两组三张、四对明牌，中层比表面和底层更难辨认', () => {
+test('挑战关开局明面有两组三件、九对和一件单品，中层比表面和底层更难辨认', () => {
     for (let seed = 1; seed <= 100; seed++) {
         const board = setup(1, seeded(seed));
         const surface = new Set(exposed(board));
@@ -167,7 +189,7 @@ test('挑战关每次开局两组三张、四对明牌，中层比表面和底�
         for (const t of surface) {
             if (!t.hidden) open[t.kind]++;
         }
-        assert.deepEqual(open.filter(Boolean).sort(), [2, 2, 2, 2, 3, 3]);
+        assert.deepEqual(open.sort(), [1, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3]);
         const buried = board.tiles.filter((t) => !surface.has(t));
         const middle = buried.filter((t) => t.z > 0);
         const bottom = buried.filter((t) => t.z === 0);
@@ -201,8 +223,8 @@ test('边缘较稳，高堆和连爆扩大波及范围，预览与首波使用�
     assert.equal(preview.focus, area.focus);
 });
 
-test('空中亮面只改变绘制姿态，约半秒后同一张牌反扣并可按落点拿回', () => {
-    const layout = measure({ width: 390, height: 844, left: 0, right: 0, top: 0, bottom: 0 });
+test('空中短暂露出物件，约半秒后重新密封并可按落点拿回', (t) => {
+    const layout = measure(view, 0, 1, 'jade');
     let board = setup(1, () => 0);
     const trio = exposed(board).filter((t) => !t.hidden && t.kind === 0);
     for (const t of trio.slice(0, 2)) board = resolve(board, t).board;
@@ -222,7 +244,7 @@ test('空中亮面只改变绘制姿态，约半秒后同一张牌反扣并可�
         frame = animate(turn, layout, 0.016, onEmit);
         const p = frame.poses.get(id);
         if (frame.memory && p.flip === 1) {
-            assert.equal(tileSides(p).front, back.kind);
+            assert.equal(fruitItem(p, layout).index, back.kind);
             faceTime += 0.016;
         }
         if (frame.done) break;
@@ -231,14 +253,15 @@ test('空中亮面只改变绘制姿态，约半秒后同一张牌反扣并可�
     assert.ok(faceTime > 0.48 && faceTime < 0.6);
     assert.equal(cues, 1);
     const landing = frame.poses.get(id);
-    assert.equal(tileSides(landing).front, kindCount * 2);
-    const picked = tileAt(result.board, layout, landing.x, landing.y);
+    assert.equal(fruitItem(landing, layout).index, kindCount);
+    const pick = drawPile(t, result.board, layout, frame.poses);
+    const picked = pick(landing.x, landing.y);
     assert.equal(picked, back);
     assert.equal(resolve(result.board, picked).board.tray[0].kind, back.kind);
     assert.deepEqual(result, saved);
 });
 
-test('预览不泄露暗牌或随机结果，换一张明牌引爆会改变必翻目标和接力结果', () => {
+test('预览不泄露包裹内容或随机结果，换一个爆点会改变必开目标和接力结果', () => {
     const left = tile(5, 0, -2);
     const right = tile(6, 0, 2);
     const board = {
@@ -269,7 +292,7 @@ test('预览不泄露暗牌或随机结果，换一张明牌引爆会改变必�
     assert.deepEqual(preview.outer, new Set([11, 12]));
     assert.equal(previewBlast(board, right).focus, 8);
 
-    // 交换两张暗牌的花色并改变爆破种子，预览仍只能看见相同的位置。
+    // 交换两个包裹的内容并改变爆破种子，预览仍只能看见相同的位置。
     const swapped = structuredClone(board);
     swapped.tiles[2].kind = 2;
     swapped.tiles[3].kind = 1;
@@ -289,7 +312,7 @@ test('预览不泄露暗牌或随机结果，换一张明牌引爆会改变必�
     }
 });
 
-test('首波同时揭出两张可接力的牌，第二波不会把排队的第三张反扣', () => {
+test('首波同时揭出两件可接力的物件，第二波不会把排队的第三件重新封住', () => {
     const board = {
         level: 1,
         blastSeed: 12046,
@@ -314,8 +337,8 @@ test('首波同时揭出两张可接力的牌，第二波不会把排队的第�
     verify(after);
 });
 
-test('连爆分开撞击、奖励和翻牌的时机，暂停不重复触发，落稳后才接下一波', () => {
-    const layout = measure({ width: 390, height: 844, left: 0, right: 0, top: 0, bottom: 0 });
+test('连爆分开撞击、奖励和开封的时机，暂停不重复触发，落稳后才接下一波', () => {
+    const layout = measure(view, 0, 0, 'jade');
     let board = setup(0, seeded());
     for (let i = 0; i < 6; i++) board = resolve(board, hint(board)).board;
     const result = resolve(board, hint(board));
@@ -350,7 +373,7 @@ test('连爆分开撞击、奖励和翻牌的时机，暂停不重复触发，�
     assert.ok(times('drop')[0] > times('flip')[0]);
 });
 
-test('连爆后斜叠的牌可以点露出的部分，点重叠处取上层，撤回重放落点一致', () => {
+test('连爆后可以点到露出的物件，重叠处取上层，撤回重放落点一致', (t) => {
     let board = setup(0, () => 0);
     const opening = levels[0].opening;
     for (const id of opening.slice(0, -1)) board = resolve(board, id).board;
@@ -367,12 +390,13 @@ test('连爆后斜叠的牌可以点露出的部分，点重叠处取上层，�
     );
     assert.ok(above);
     const under = landed.find((t) => t.z === above.z - 1 && t.x === above.x && t.y === above.y);
-    const layout = measure({ width: 390, height: 844, left: 0, right: 0, top: 0, bottom: 0 });
+    const layout = measure(view, 0, 0, 'jade');
+    const hit = drawPile(t, after, layout);
     const p = platePoint(above, layout);
-    assert.equal(tileAt(after, layout, p.x, p.y), above);
+    assert.equal(hit(p.x, p.y), above);
     const lower = platePoint(under, layout);
-    assert.equal(tileAt(after, layout, lower.x, lower.y), above);
-    const pick = tileAt(after, layout, lower.x, lower.y + 12);
+    assert.equal(hit(lower.x, lower.y), above);
+    const pick = hit(lower.x, lower.y + 20);
     assert.equal(pick, under);
     const removed = resolve(after, pick).board;
     verify(removed);
@@ -395,24 +419,27 @@ test('连爆后斜叠的牌可以点露出的部分，点重叠处取上层，�
     assert.notDeepEqual(places(other.board), places(after));
 });
 
-test('完全遮挡时不穿透，只有上层牌的透明圆角能点到错开的下层', () => {
+test('无离屏画布时完全遮挡不会穿透，上层轮廓外能点到错开的下层', (t) => {
     const under = tile(1, 3);
     const above = tile(2, 2, 0, 0, 1);
-    const board = { tiles: [above, under] };
+    const board = { level: 1, tiles: [above, under], tray: [] };
+    const layout = measure(view, 0, board.level, 'jade');
     const pose = { x: 150, y: 300, scale: 1, rz: 0 };
     const poses = new Map([
         [under.id, { ...pose, tile: under, z: 0 }],
         [above.id, { ...pose, tile: above, z: 30 }]
     ]);
-    assert.equal(tileAt(board, null, 150, 300, poses), above);
-    assert.equal(tileAt(board, null, 169, 278, poses), null);
+    const covered = drawPile(t, board, layout, poses);
+    assert.equal(covered(150, 300), above);
+    assert.equal(covered(169, 280), null);
     poses.get(under.id).x += 10;
-    assert.equal(tileAt(board, null, 169, 278, poses), under);
-    assert.equal(tileAt(board, null, 168, 300, poses), above);
-    assert.equal(tileAt(board, null, 175, 300, poses), under);
+    const offset = drawPile(t, board, layout, poses);
+    assert.equal(offset(169, 280), under);
+    assert.equal(offset(168, 300), above);
+    assert.equal(offset(175, 300), under);
 });
 
-test('抽出下层银杏引爆时，原先就朝上的竹子不会被当成新露出的牌连消', () => {
+test('抽出下层银杏引爆时，已经可见的竹子不会参与连消', () => {
     const leaf = tile(5, 3);
     const bamboo = { ...tile(6, 1, 0, 0, 1), shiftX: 0.5, shiftY: 0 };
     const board = {
@@ -430,7 +457,7 @@ test('抽出下层银杏引爆时，原先就朝上的竹子不会被当成新�
     assert.deepEqual(board, saved);
 });
 
-test('普通拿牌露出第三张不会自动消除', () => {
+test('普通点选露出第三件同类不会自动消除', () => {
     const board = {
         level: 0,
         tray: [tile(1, 1), tile(2, 1)],
@@ -445,7 +472,7 @@ test('普通拿牌露出第三张不会自动消除', () => {
     assert.equal(resolve(result.board, 3).steps[0].pair.length, 2);
 });
 
-test('爆破把相邻堆顶推远，只连消新露出的牌，已可见的对子保持原样', () => {
+test('爆破把相邻堆顶推远，只连消新露出的物件，已可见的对子保持原样', () => {
     const board = {
         level: 0,
         tray: [4, 4, 1, 1, 2, 2].map((kind, i) => tile(i + 1, kind)),
@@ -468,7 +495,7 @@ test('爆破把相邻堆顶推远，只连消新露出的牌，已可见的对�
     assert.deepEqual(board, before);
 });
 
-test('第七格先判三消，未凑成三张才失败，撤回后原盘不变', () => {
+test('第七格先判三消，未凑成三件才失败，撤回后原盘不变', () => {
     const board = setup(0, seeded());
     let state = board;
     for (let kind = 0; kind < 6; kind++) {
@@ -485,7 +512,7 @@ test('第七格先判三消，未凑成三张才失败，撤回后原盘不变',
     assert.deepEqual(board, setup(0, seeded()));
 });
 
-test('洗牌只换图案，不动槽牌、牌位、层高或可见范围', () => {
+test('洗牌只换图案，不动槽中物件、位置、层高或可见范围', () => {
     const start = setup(1, seeded());
     const board = resolve(start, hint(start)).board;
     const saved = structuredClone(board);
@@ -500,7 +527,7 @@ test('洗牌只换图案，不动槽牌、牌位、层高或可见范围', () =>
     assert.deepEqual(board, saved);
 });
 
-test('六槽已满且第三张被压住时，洗牌能让手里的对子解围', () => {
+test('六槽已满且第三件被压住时，洗牌能让手里的对子解围', () => {
     const board = {
         level: 0,
         tray: [0, 0, 1, 2, 3, 4].map((kind, i) => tile(i + 1, kind)),
@@ -532,7 +559,7 @@ test('六槽已满且第三张被压住时，洗牌能让手里的对子解围',
     assert.equal(result.board.tray.length, 4);
 });
 
-test('两关均可按提示走完，每步快照只移除成套的三张，不重叠、不悬空', () => {
+test('两关均可按提示走完，每步快照只移除成套的三件，不重叠、不悬空', () => {
     assert.equal(levels.length, 2);
     for (const [level, config] of levels.entries()) {
         let board = setup(level, seeded(53 + level));
@@ -542,11 +569,8 @@ test('两关均可按提示走完，每步快照只移除成套的三张，不�
         assert.equal(new Set(board.tiles.map((tile) => tile.kind)).size, level ? 12 : 6);
         assert.equal(exposed(board).length, level ? 37 : 21);
         const top = exposed(board);
-        assert.equal(
-            top.filter((item) => item.hidden === 2).length,
-            Math.round(config.blind * top.length)
-        );
-        assert.ok(top.filter((item) => item.hidden === 1).length >= 3);
+        assert.equal(top.filter((item) => item.hidden === 2).length, level ? 7 : 4);
+        assert.equal(top.filter((item) => item.hidden === 1).length, level ? 5 : 3);
         const visible = Array(kindCount).fill(0);
         top.filter((item) => !item.hidden).forEach((item) => visible[item.kind]++);
         assert.ok(visible.filter((n) => n >= 3).length >= (level ? 2 : 1));
@@ -604,7 +628,7 @@ test('两关均可按提示走完，每步快照只移除成套的三张，不�
     }
 });
 
-test('半遮和全暗都可直接盲选，翻正后入槽，第三张直接消除', () => {
+test('两种包裹都可直接盲选，揭晓后入槽，第三件直接消除', () => {
     const board = {
         level: 0,
         tray: [],
@@ -621,7 +645,7 @@ test('半遮和全暗都可直接盲选，翻正后入槽，第三张直接消�
     assert.equal(last.steps[0].pair.length, 2);
 });
 
-test('未移动的暗牌也能被近处爆炸翻正并带出连锁，远处暗牌保持原样', () => {
+test('原地的包裹也能被近处爆炸打开并带出连锁，远处包裹保持原样', () => {
     const board = {
         level: 0,
         tray: [tile(1, 1), tile(2, 1), tile(3, 2), tile(4, 2)],
@@ -634,7 +658,7 @@ test('未移动的暗牌也能被近处爆炸翻正并带出连锁，远处暗�
     assert.deepEqual(result.board.tiles, [board.tiles[2]]);
 });
 
-test('同一波可翻正和反扣，记住底牌盲选可继续消除，提示和撤回不重掷', () => {
+test('同一波可开封和再密封，记住物件盲选可继续消除，提示和撤回不重掷', () => {
     const board = {
         level: 1,
         blastSeed: 222222,
@@ -669,7 +693,7 @@ test('同一波可翻正和反扣，记住底牌盲选可继续消除，提示�
     assert.equal(other.steps[1].tile.id, 6);
 });
 
-test('爆区只剩一张牌时，不会把它反扣或留在暗面', () => {
+test('爆区只剩一件物品时，结算后保持可见', () => {
     for (const hidden of [0, 1, 2]) {
         const board = {
             level: 1,
@@ -685,7 +709,7 @@ test('爆区只剩一张牌时，不会把它反扣或留在暗面', () => {
     }
 });
 
-test('只剩两格时提示优先拿开压住第三张的顶牌，无法隔层取牌', () => {
+test('只剩两格时提示优先拿开压住第三件的物件，无法隔层点选', () => {
     const board = {
         level: 1,
         tray: [0, 0, 1, 2, 3].map((kind, i) => tile(i + 1, kind)),

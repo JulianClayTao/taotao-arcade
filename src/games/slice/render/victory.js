@@ -4,6 +4,7 @@ import { drawRam } from './lanternRam.js';
 import { glint } from './motifBurst.js';
 import { grades, medals, skills } from '../config/skills.js';
 import { themes } from '../config/themes.js';
+import { game } from '../../../config/games.js';
 import { box, line, oval, label, gradient } from '../../../utils/canvas.js';
 import { drawLogo } from '../services/themeImages.js';
 
@@ -19,8 +20,9 @@ export function finaleAt(layout, show, x, y) {
         if (x > 199) return show.preview ? 'replay' : 'again';
     }
     if (Math.abs(y - layout.height + 93) < 23 && Math.abs(x - 195) < 105) {
-        if (show.preview || !show.download) return null;
-        return 'poster';
+        if (show.preview) return null;
+        if (show.share) return 'share';
+        return show.download ? 'poster' : null;
     }
     return null;
 }
@@ -40,7 +42,7 @@ function sparkfall(ctx, time, h, color) {
     ctx.restore();
 }
 
-function fanfare(ctx, time, h, theme, skill) {
+function fanfare(ctx, time, h, theme, form) {
     const { colors } = skills[theme];
     for (let j = 0; j < 6; j++) {
         const t = (time - 0.11 - j * 0.19) / 1.23;
@@ -54,7 +56,7 @@ function fanfare(ctx, time, h, theme, skill) {
         for (let i = 0; i < 34; i++) {
             ctx.rotate(tau / 34);
             const r = enter(t) * (111 + Math.sin(i * 10) * 37);
-            line(ctx, [r * 0.46, 0, r, 0], colors[(skill.form + j) % 6], 1.6);
+            line(ctx, [r * 0.46, 0, r, 0], colors[(form + j) % 6], 1.6);
             glint(ctx, r, 0, 5, 2.8, white);
         }
         ctx.restore();
@@ -131,8 +133,9 @@ export function drawVictory(ctx, art, h, show, poster = false) {
     const { theme } = art;
     const festival = theme === 'lantern';
     const { dark, colors, title } = skills[theme];
-    const tint = colors[skill.form];
-    const badge = medals[skill.rank];
+    const form = skill?.form ?? 0;
+    const tint = colors[form];
+    const badge = skill ? medals[skill.rank] : gold;
     const top = h * 0.15;
     const cy = h * 0.398;
     const bottom = h * 0.635;
@@ -148,13 +151,14 @@ export function drawVictory(ctx, art, h, show, poster = false) {
     ctx.fillStyle = sky;
     ctx.fillRect(0, 0, 390, h);
     sparkfall(ctx, age, h, tint);
-    fanfare(ctx, festival && poster ? 1.14 : age, h, theme, skill);
+    fanfare(ctx, festival && poster ? 1.14 : age, h, theme, form);
     const grow = enter((age - 0.13) / 0.76);
     const scale = 1 + 0.21 * Math.exp(-((age - 0.68) ** 2) * 34) + 0.016 * Math.sin(age * 3);
     const size = Math.min(h * 0.363, 278) * scale * grow;
     if (size > 1) {
         const y = cy + 160 * (1 - grow);
-        if (festival) festivalCrest(ctx, art, skill, y, size, age);
+        if (!skill) drawProduce(ctx, art.produce, themes[theme].samples[1], 195, y, size * 0.8);
+        else if (festival) festivalCrest(ctx, art, skill, y, size, age);
         else crest(ctx, art, skill, 195, y, size, age * 0.49);
     }
     // 让放射光从标题和技能编号背后淡出，避免海报定格在闪电覆盖文字的一帧。
@@ -171,7 +175,7 @@ export function drawVictory(ctx, art, h, show, poster = false) {
     }
     ctx.save();
     ctx.globalAlpha = reveal;
-    drawLogo(ctx, art.logo, 151, 14, 88, 46);
+    drawLogo(ctx, art.logo, 195, 37, 122);
     const heading = preview ? '通关演出预览' : '双关通关';
     gild(ctx, heading, top - 20 - (1 - reveal) * 26, preview ? 31 : 39, dark);
     label(ctx, themes[theme].name + '   ✦   ' + title, 195, top + 14, 15, gold, 900);
@@ -179,11 +183,12 @@ export function drawVictory(ctx, art, h, show, poster = false) {
     ctx.save();
     ctx.globalAlpha = reveal;
     const y = bottom - 29;
-    gild(ctx, skill.name, y, 34, dark);
-    const caption =
-        (skill.epic ? '史诗' : grades[skill.rank]) +
-        '组合技   ·   No. ' +
-        String(skill.id).padStart(3, '0');
+    gild(ctx, skill?.name ?? '全部清空', y, 34, dark);
+    let caption = '清盘进度 100%';
+    if (skill) {
+        const grade = skill.epic ? '史诗' : grades[skill.rank];
+        caption = grade + '组合技   ·   No. ' + String(skill.id).padStart(3, '0');
+    }
     label(ctx, caption, 195, y + 29, 14, badge, 800);
     for (const side of [-1, 1])
         line(ctx, [195 + 88 * side, y + 29, 195 + 139 * side, y + 29], badge, 1.2);
@@ -219,12 +224,14 @@ export function drawVictory(ctx, art, h, show, poster = false) {
         }
     }
     if (poster) {
-        const names = skill.kinds.map((k) => themes[theme].items[k]).join('  ×  ');
-        label(ctx, names, 195, h - 107, 16, white, 800);
+        if (skill) {
+            const names = skill.kinds.map((k) => themes[theme].items[k]).join('  ×  ');
+            label(ctx, names, 195, h - 107, 16, white, 800);
+        }
         label(ctx, '挑战剩余 ' + show.left + ' 秒  ·  ' + show.date, 195, h - 75, 14, gold, 800);
-        label(ctx, '碰局   ✦   ' + themes[theme].name, 195, h - 41, 15, white);
+        label(ctx, game.title + '   ✦   ' + themes[theme].name, 195, h - 41, 15, white);
     } else if (age >= 1.72) {
-        if (preview || !show.download) {
+        if (preview || (!show.download && !show.share)) {
             label(
                 ctx,
                 preview ? '预览不计入战绩' : '截图留念  ·  余 ' + show.left + ' 秒',
@@ -235,7 +242,8 @@ export function drawVictory(ctx, art, h, show, poster = false) {
             );
         } else {
             box(ctx, 92, h - 111, 206, 37, 18, gold, white, 1.4);
-            label(ctx, show.notice || '保存战绩海报', 195, h - 92, 16, dark, 900);
+            const caption = show.share ? '分享战绩' : show.notice || '保存战绩海报';
+            label(ctx, caption, 195, h - 92, 16, dark, 900);
         }
         for (const side of [-1, 1]) {
             const x = 195 + side * 85;

@@ -11,13 +11,20 @@ const pearl = '#fffbd4';
 const lanternIcons = [0, 2, 7, 4, 3, 5];
 
 export function icon(ctx, art, skill, x, y, size, time = 0) {
+    const { form, kinds } = skill;
     if (art.theme === 'lantern') {
-        drawProduce(ctx, art.produce, lanternIcons[skill.form], x, y, size);
-        return;
+        let kind = lanternIcons[form];
+        if (skill.secret || !kinds.includes(kind)) kind = kinds[2];
+        return drawProduce(ctx, art.produce, kind, x, y, size);
     }
     if (art.theme !== 'jade') return drawEmblem(ctx, art, skill, x, y, size, time);
-    const { form } = skill;
-    if (size > 100 && [0, 1, 4].includes(form)) {
+    if (skill.secret) return drawProduce(ctx, art.produce, 5, x, y, size);
+    if (form === 4 && !kinds.includes(9)) return drawProduce(ctx, art.produce, 4, x, y, size);
+    if (form === 0 && !kinds.includes(0)) {
+        const flower = kinds.find((k) => k === 2 || k === 4 || k === 11);
+        return drawProduce(ctx, art.produce, flower ?? kinds[0], x, y, size);
+    }
+    if (size > 100 && [0, 1].includes(form)) {
         ctx.save();
         ctx.translate(x, y);
         const scale = size / (form === 0 ? 130 : 209);
@@ -28,7 +35,7 @@ export function icon(ctx, art, skill, x, y, size, time = 0) {
         return;
     }
     if (form !== 5 && form !== 0) {
-        const kind = [0, 8, 5, 1, 4][form];
+        const kind = [0, 8, 5, 1, 9][form];
         ctx.save();
         ctx.translate(x, y);
         ctx.rotate(Math.sin(time * 3) * 0.12);

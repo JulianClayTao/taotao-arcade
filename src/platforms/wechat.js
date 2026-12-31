@@ -1,4 +1,6 @@
 import { createRewarded } from './rewarded.js';
+import { createGameClub } from './wechatClub.js';
+import { createSharing } from './wechatShare.js';
 import { createPackages } from './wechatPackages.js';
 
 function viewport() {
@@ -134,15 +136,17 @@ function createSound(path, cache) {
     return { play, stop, dispose };
 }
 
-export function createHost(adUnitId, groups) {
-    const packages = groups && createPackages(groups);
-    const canLoad = !packages || typeof wx.loadSubpackage === 'function';
+export function createHost(adUnitId, groups, imagePaths, covers, enableClub = false) {
+    const packages = groups && createPackages(groups, imagePaths);
     const sounds = new Set();
     const rewarded = createRewarded(adUnitId);
     return {
         canvas: wx.createCanvas(),
-        // 旧基础库只使用主包内的兼容素材，避免请求不可用的主题。
-        openLobby: wx.createOffscreenCanvas && canLoad ? false : undefined,
+        // 安卓解锁时微信可能先通知前台，稍后才恢复屏幕画布。
+        resumeDelays: [80, 220, 500, 800],
+        openLobby: false,
+        sharing: createSharing(covers),
+        gameClub: enableClub ? createGameClub() : null,
         prepareImage: packages?.prepareImage,
         rewarded,
         createCanvas: (width, height) => wx.createOffscreenCanvas?.({ type: '2d', width, height }),
@@ -188,9 +192,9 @@ export function createHost(adUnitId, groups) {
                 rewarded?.visibility(true);
                 events.hide();
             };
-            const show = () => {
+            const show = (options) => {
                 rewarded?.visibility(false);
-                events.show();
+                events.show(options?.query?.kkTheme);
             };
             wx.onTouchStart(down);
             wx.onTouchMove(move);

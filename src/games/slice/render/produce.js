@@ -17,17 +17,23 @@ function buildAtlas(createCanvas, art) {
     const layer = createImageLayer(createCanvas, cell * 4, cell * 4);
     if (!layer) return null;
     const { ctx, canvas } = layer;
-    for (let index = kindCount; index >= 0; index--) {
-        ctx.save();
-        ctx.translate(((index % 4) + 0.5) * cell, (Math.floor(index / 4) + 0.5) * cell);
-        ctx.shadowColor = '#401008b0';
-        ctx.shadowBlur = 11;
-        ctx.shadowOffsetX = 3;
-        ctx.shadowOffsetY = 9;
-        drawCell(ctx, art, index, cell);
-        ctx.restore();
+    // 部分微信环境能创建离屏画布，但首次设置阴影或绘图才会失败。
+    try {
+        for (let index = kindCount; index >= 0; index--) {
+            ctx.save();
+            ctx.translate(((index % 4) + 0.5) * cell, (Math.floor(index / 4) + 0.5) * cell);
+            ctx.shadowColor = '#401008b0';
+            ctx.shadowBlur = 11;
+            ctx.shadowOffsetX = 3;
+            ctx.shadowOffsetY = 9;
+            drawCell(ctx, art, index, cell);
+            ctx.restore();
+        }
+        return canvas;
+    } catch (error) {
+        console.warn('无法绘制物件图集，改用原图', error);
+        return null;
     }
-    return canvas;
 }
 
 function readMask(layer, sheet) {

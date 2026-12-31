@@ -7,16 +7,17 @@ function revision(data) {
 }
 
 // 两个槽只在关键节点同步。正常行棋每次写主档，主档拒写时改写备用槽。
-export function createGameSave(storage, modern) {
+export function createGameSave(storage) {
     const primary = storage.load();
     const backup = storage.load(backupSlot);
     let latest = primary;
     let sequence = Math.max(revision(primary), revision(backup));
     if (revision(backup) > revision(primary)) latest = backup;
-    let checkpoint = readChallenge(latest?.challenge, modern);
+    let checkpoint = readChallenge(latest?.challenge);
     if (!checkpoint && latest?.challenge && latest !== backup && revision(backup) === sequence) {
         // 只接受同一批次的替补盘面，不让过期存档复活已经结束的一局。
-        checkpoint = readChallenge(backup?.challenge, modern);
+        checkpoint = readChallenge(backup?.challenge);
+        if (checkpoint) latest = { ...latest, challenge: backup.challenge };
     }
     let needsBackup = false;
 

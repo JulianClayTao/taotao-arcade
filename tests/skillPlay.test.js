@@ -23,17 +23,24 @@ function cast(theme, action, level = 1) {
     const form = forms[theme][action];
     const skill = sampleSkill(theme, form);
     const [a, b, kind] = skill.kinds;
+    // 爆点材料可能是弹簧或锅炉，另选不同的对子和单件，保持测试盘合法。
+    const pair = kind === 9 ? 8 : 9;
+    const single = kind === 10 ? 6 : 10;
     const fusion = charge(charge(newFusion(theme), theme, a), theme, b);
     const center = { id: 1, x: 0, y: 0, z: 0, hidden: 0, kind };
     const tiles = [
         center,
-        sealed(2, -2, 0, 0, 9),
+        sealed(2, -2, 0, 0, pair),
         sealed(3, -2, 0, 1),
         sealed(4, 2, 0),
         sealed(5, 0, 2),
         sealed(6, 0, -2)
     ];
-    const tray = [kind, kind, 9, 9, 10].map((kind, i) => ({ ...center, kind, id: 101 + i }));
+    const tray = [kind, kind, pair, pair, single].map((kind, i) => ({
+        ...center,
+        kind,
+        id: 101 + i
+    }));
     const board = { level, blastSeed: 0, tiles, tray };
     const { power } = previewBlast(board, center, fusion);
     assert.equal(power.theme, theme);
@@ -50,7 +57,7 @@ function cast(theme, action, level = 1) {
     assert.equal(step.power.seconds, power.seconds);
     assert.deepEqual(step.pair, tray.slice(0, 2));
     assert.equal(step.board.tiles.length + step.board.tray.length, tiles.length + tray.length - 3);
-    return { power, landed: step.board, assist, tiles: tiles.slice(1) };
+    return { power, landed: step.board, assist, tiles: tiles.slice(1), pair, single };
 }
 
 for (const [theme, order] of Object.entries(forms)) {
@@ -79,18 +86,18 @@ for (const [theme, order] of Object.entries(forms)) {
         const recall = cast(theme, 4);
         assert.deepEqual(
             recall.landed.tray.map((t) => t.kind),
-            [9, 9]
+            [recall.pair, recall.pair]
         );
         assert.ok(exposed(recall.landed).some((t) => t.id === 105 && !t.hidden));
 
-        const { landed, assist } = cast(theme, 5);
+        const { landed, assist, single } = cast(theme, 5);
         assert.ok(landed.tiles.every((tile) => !tile.hidden));
         assert.equal(assist.tile.id, 2);
         assert.equal(assist.aided, true);
         assert.equal(assist.fusion, undefined);
         assert.deepEqual(
             assist.board.tray.map((t) => t.kind),
-            [10]
+            [single]
         );
     });
 

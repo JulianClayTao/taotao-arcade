@@ -42,8 +42,8 @@ function scene(theme, alpha = 255) {
 
 test('灯市提示的倒福字与锦囊重叠时只在提示期间浮起，按住其他爆点时让位', () => {
     const random = landingRandom(1234, 183);
-    const initial = setup(1, random, true);
-    const layout = measure(view, random() * Math.PI * 2, true, 1, 'lantern');
+    const initial = setup(1, random);
+    const layout = measure(view, random() * Math.PI * 2, 1, 'lantern');
     const board = resolve(initial, 122).board;
     const guide = hint(board);
     assert.equal(guide, 15);
@@ -65,8 +65,8 @@ test('四主题挑战关提示圈中心命中推荐物件，密封提示不透�
         const renderer = scene(theme);
         for (let seed = 1; seed <= 40; seed++) {
             const random = landingRandom(1234, seed);
-            let board = setup(1, random, true);
-            const layout = measure(view, random() * Math.PI * 2, true, 1, theme);
+            let board = setup(1, random);
+            const layout = measure(view, random() * Math.PI * 2, 1, theme);
             for (let step = 0; step < 4; step++) {
                 const guide = hint(board);
                 assert.ok(guide);

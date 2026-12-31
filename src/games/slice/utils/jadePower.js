@@ -37,10 +37,20 @@ export function planJade(board, tile, fusion, wave, pending = []) {
     const returning =
         action === 4
             ? singles(board.tray, tile.kind)
-                  .slice(epic ? -2 : -1)
+                  .slice(epic || next.last.secret ? -2 : -1)
                   .map((t) => t.id)
             : [];
-    const power = { theme, action, skill: next.last, next, targets: [], returning, seconds };
+    const materials = fusion.pending.concat(tile.kind);
+    const power = {
+        theme,
+        action,
+        skill: next.last,
+        materials,
+        next,
+        targets: [],
+        returning,
+        seconds
+    };
     if (action === 5)
         power.pair = board.tray.some(
             (p) => p.kind !== tile.kind && board.tray.some((q) => q !== p && q.kind === p.kind)
@@ -50,7 +60,8 @@ export function planJade(board, tile, fusion, wave, pending = []) {
     const wind = action === 1;
     const koi = lantern && form === 1;
     if (koi && power.pair) return power;
-    const max = koi ? 2 : [3, 3, 2, 4, 3, 6][action] + (epic ? 2 : 0);
+    const bonus = Number(!!next.last.secret) + (epic ? 2 : 0);
+    const max = koi ? 2 : [3, 3, 2, 4, 3, 6][action] + bonus;
     const reach = ranges[action] + (epic ? 4 : 0);
     const candidates = [];
     for (const p of tops(board.tiles).values()) {

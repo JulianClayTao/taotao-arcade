@@ -1,3 +1,4 @@
+import { deer, lotus, clouds, rabbit, waterlily } from './jadeRelics.js';
 import { fruitBursts } from './themeBurst.js';
 import { workshopBursts } from './workshopBurst.js';
 import { line, oval, finish, gradient } from '../../../utils/canvas.js';
@@ -22,23 +23,24 @@ export function glint(ctx, x, y, w, h, color) {
 }
 
 // 双鱼追逐，尾鳍只在局部摆动，水痕留在鱼身后方。
-export function koi(ctx, t, spread) {
+export function koi(ctx, t, spread, lightTail) {
     const radius = 17 + spread * 40;
     ctx.rotate(-1.2 + 3.7 * t);
     for (let i = 0; i < 2; i++) {
         ctx.rotate(Math.PI);
         ctx.beginPath();
         ctx.arc(0, 0, radius, -1.54, -0.42);
-        finish(ctx, null, '#a5f6ff7a', 5);
+        finish(ctx, null, lightTail ? '#ffb125b3' : '#a5f6ff7a', lightTail ? 8 : 5);
         finish(ctx, null, ivory, 1.2);
         ctx.save();
         ctx.translate(radius, 0);
         ctx.rotate(Math.sin(t * 12) * 0.14);
         const red = i ? '#ff4736' : '#fff2cc';
         const patch = i ? '#fff2cc' : '#f2261c';
+        const tail = Math.sin(21 * t) * 6;
+        lightTail?.(ctx, tail, -25, t);
         ctx.beginPath();
         ctx.moveTo(-3, -8);
-        const tail = Math.sin(21 * t) * 6;
         ctx.quadraticCurveTo(-4, -19, -11 + tail, -25);
         ctx.lineTo(tail, -22);
         ctx.lineTo(10 + tail, -26);
@@ -101,30 +103,6 @@ function bamboo(ctx, t, spread) {
         ctx.quadraticCurveTo(10, -6, 30, -6);
         finish(ctx, null, '#f1ffbd', 1.4);
         ctx.restore();
-    }
-}
-
-function wave(ctx, t, spread) {
-    const surge = Math.max(0, t - 0.29);
-    const radius = 28 + 62 * spread - 57 * surge * surge;
-    ctx.rotate(-2.2 * t);
-    ctx.scale(radius, radius);
-    for (let i = 0; i < 3; i++) {
-        ctx.rotate(turn / 3);
-        ctx.beginPath();
-        ctx.moveTo(-0.64, 0.29);
-        ctx.bezierCurveTo(-0.6, -0.93, 0.44, -1.14, 0.41, -0.64);
-        ctx.bezierCurveTo(0.4, -0.47, 0.12, -0.47, 0.16, -0.66);
-        ctx.bezierCurveTo(0.2, -0.84, -0.39, -0.59, -0.64, 0.29);
-        finish(ctx, gradient(ctx, -0.96, 0.1, '#6ef3ff', '#1359c38c'), '#efffff', 0.025);
-        ctx.beginPath();
-        ctx.arc(0.24, -0.67, 0.115, -1.68, 1.42);
-        finish(ctx, null, '#ecffff', 0.045);
-        for (let k = 0; k < 5; k++) {
-            const x = -0.14 + k * 0.13 + surge * (k - 2) * 0.34;
-            const y = -1 + Math.sin(k * 3 + t * 4) * 0.06 - surge + surge * surge * 2.2;
-            oval(ctx, x, y, 0.027, 0.052, '#cefaff', null, 0, 0.81);
-        }
     }
 }
 
@@ -252,28 +230,6 @@ function butterfly(ctx, t, spread) {
     }
 }
 
-function lantern(ctx, t, spread) {
-    for (let i = -2; i <= 2; i++) {
-        ctx.save();
-        const u = Math.max(0, t - 0.115 * Math.abs(i));
-        ctx.translate(i * spread * 38, 24 - (i % 2 ? 60 : 37) * spread - 88 * u * u);
-        for (let j = 0; j < 4; j++) {
-            const a = u * 13 + j * 2;
-            glint(ctx, 14 * Math.cos(a), 32 + j * 14 - 29 * u, 3, 6, ivory);
-        }
-        const glow = Math.min(1, 5 * u);
-        oval(ctx, 0, 0, 19 + 7 * glow, 17 + 5 * glow, '#ffb31d69');
-        ctx.scale(0.6 + glow * 0.6, 0.6 + glow * 0.6);
-        ctx.rotate(Math.sin(t * 8 + i * 2) * 0.26);
-        line(ctx, [0, 8, 0, 23], '#ffca45', 2.4);
-        oval(ctx, 0, 0, 15, 12, gradient(ctx, -10, 11, '#ffcd37', '#ee1900'), '#931c00', 1.5);
-        for (const r of [5, 11]) oval(ctx, 0, 0, r, 11, null, '#ffe599', 1.1);
-        for (const y of [-12, 12]) line(ctx, [-6, y, 6, y], '#ffdd5b', 3);
-        glint(ctx, -4, -4, 5, 8, '#fff3be');
-        ctx.restore();
-    }
-}
-
 function swallow(ctx, t, spread) {
     for (let i = 0; i < 3; i++) {
         ctx.rotate(turn / 3);
@@ -306,111 +262,19 @@ function swallow(ctx, t, spread) {
     }
 }
 
-function peach(ctx, t, spread) {
-    ctx.translate(0, 20 - 59 * t);
-    for (let i = -3; i <= 3; i++) {
-        const x = i * 24 * spread;
-        const y = 54 + 11 * Math.sin(i * 3 + t * 7);
-        const r = 14 + (3 - Math.abs(i)) * 4;
-        oval(ctx, x, y, r, r * 0.7, gradient(ctx, y - 16, y + 13, ivory, '#ff91af'), ivory, 2);
-        ctx.beginPath();
-        ctx.arc(x, y, r * 0.39, -0.43, 4.5);
-        finish(ctx, null, '#f36887', 2);
-    }
-    ctx.rotate(0.37 * t);
-    for (let i = 0; i < 5; i++) {
-        ctx.rotate(turn / 5);
-        ctx.save();
-        ctx.translate(12 + 48 * spread, 0);
-        ctx.rotate(1.5 - t * 2);
-        oval(ctx, 4, -13, 4, 9, '#99d83d', '#32690f', 1.1, 1.1);
-        ctx.beginPath();
-        ctx.moveTo(0, -8);
-        ctx.bezierCurveTo(-12, -17, -26, 6, 0, 16);
-        ctx.bezierCurveTo(25, 7, 14, -17, 0, -8);
-        finish(ctx, gradient(ctx, -10, 16, '#fff1ae', '#ff406c'), '#c82a55', 1.3);
-        ctx.beginPath();
-        ctx.moveTo(0, -8);
-        ctx.quadraticCurveTo(5, 0, 0, 14);
-        finish(ctx, null, '#ef4164', 1);
-        oval(ctx, -8, -3, 2, 4, '#fff8d7', null, 0, 0.6);
-        ctx.restore();
-        oval(ctx, 48 * spread, 27 * spread, 5.6, 3.8, '#ff8e92', '#ffeed3', 1, 0.5);
-    }
-}
-
-function crab(ctx, t, spread) {
-    const snap = Math.abs(Math.cos(7.5 * t));
-    const cut = Math.max(0, t - 0.21);
-    for (let i = -3; i <= 3; i++) {
-        const y = -22 + cut * cut * 183 + Math.sin(i * 11) * cut * 54;
-        oval(ctx, i * (10 + 16 * cut), y, 5, 5, '#fffde8', '#d09c41', 1.3);
-    }
-    for (const side of [1, -1]) {
-        ctx.save();
-        ctx.scale(side, 1);
-        ctx.translate(19 + 38 * spread, -12 * spread);
-        ctx.rotate(-0.4 + snap * 0.22);
-        oval(ctx, 4, 12, 12, 16, '#e83717', '#83200b', 1.7, -0.65);
-        for (const dir of [-1, 1]) {
-            ctx.save();
-            ctx.scale(dir, 1);
-            ctx.rotate(0.04 + snap * 0.62);
-            ctx.beginPath();
-            ctx.moveTo(-1, 6);
-            ctx.bezierCurveTo(4, -1, 4, -18, 1, -23);
-            ctx.bezierCurveTo(19, -17, 21, 0, 7, 10);
-            finish(ctx, gradient(ctx, -21, 7, '#ff9f38', '#ea2b08'), '#ffeaaf', 1.5);
-            line(ctx, [10, -12, 12, -6], '#fff4d4', 2);
-            ctx.restore();
-        }
-        glint(ctx, 0, -21, 12 * (1 - snap), 17 * (1 - snap), '#fff9b8');
-        for (let i = 0; i < 4; i++)
-            oval(ctx, 6 + 6 * i, -22 - 43 * i * t, 2 + i, 2 + i, '#7aeeff3a', ivory, 1.1);
-        ctx.restore();
-    }
-}
-
-function grapes(ctx, t, spread) {
-    ctx.translate(0, 94 * t * t - 51 * spread);
-    ctx.rotate(t * 2.37);
-    for (let i = 0; i < 8; i++) {
-        ctx.rotate(turn / 8);
-        ctx.save();
-        const reach = 10 + (i % 2 ? 54 : 28) * spread;
-        if (t < 0.48) {
-            ctx.beginPath();
-            ctx.moveTo(0, 0);
-            ctx.quadraticCurveTo(18, -23, reach, 0);
-            finish(ctx, null, '#598414', 3);
-        }
-        ctx.translate(reach, 0);
-        ctx.rotate(3 * t + i);
-        if (i % 2) oval(ctx, 5, -15, 5, 11, '#90cf32', '#205a13', 1.2, 0.88);
-        for (let j = 0; j < (i % 2 ? 3 : 1); j++) {
-            const angle = (j * turn) / 3;
-            const x = (8 + Math.max(0, t - 0.44) * 53) * Math.sin(angle);
-            const y = (8 + Math.max(0, t - 0.44) * 53) * Math.cos(angle);
-            oval(ctx, x, y, 8, 8, gradient(ctx, y - 8, y + 8, '#d491ff', '#6817af'), '#f4d9ff', 1);
-            oval(ctx, x - 2, y - 3, 2.7, 1.7, '#fff6fc', null, 0, -0.55);
-        }
-        ctx.restore();
-    }
-}
-
 const motifs = [
     fish,
     bamboo,
-    wave,
+    waterlily,
     ginkgo,
     plum,
     moon,
     butterfly,
-    lantern,
+    rabbit,
     swallow,
-    peach,
-    crab,
-    grapes
+    deer,
+    clouds,
+    lotus
 ];
 
 export function drawMotif(ctx, event, theme, produce) {

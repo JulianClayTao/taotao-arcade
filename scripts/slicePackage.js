@@ -1,8 +1,10 @@
+import sharp from 'sharp';
 import { join, basename, relative } from 'node:path';
 import {
     stat,
     mkdir,
     rename,
+    unlink,
     mkdtemp,
     readdir,
     copyFile,
@@ -10,6 +12,7 @@ import {
     writeFile
 } from 'node:fs/promises';
 
+import { game } from '../src/config/games.js';
 import { themes } from '../src/games/slice/config/themes.js';
 import { createJadeAudio } from '../src/games/slice/utils/jadeAudio.js';
 import { filesFor } from '../src/games/slice/services/themeImages.js';
@@ -22,14 +25,14 @@ export function includeSliceAsset(file) {
     return !retired.has(name) && !/^project.*\.json$/i.test(name);
 }
 
-// 共用图、首发果园与旧画布能切换到的三个主题音效常驻主包。
+// 共用图、首发果园与非灯火主题的音效常驻主包。
 export function slicePackages() {
     const groups = {};
     const shared = new Set();
     const owners = new Map();
     for (const theme of Object.keys(themes)) {
         if (theme !== 'orchard') groups[theme] = [];
-        const files = new Set(filesFor(theme, true));
+        const files = new Set(filesFor(theme));
         createJadeAudio((path) => {
             const file = basename(path);
             if (theme === 'lantern') files.add(file);
@@ -46,25 +49,58 @@ export function slicePackages() {
     return groups;
 }
 
-// 更新生成目录时，旧的平铺素材和误放在 assets 内的开发者配置都移到包外备份。
-// 不动项目根目录的 AppID、私人配置，也不跟随指向项目外的链接。
+// 只在微信构建时转码。按实际透明通道选格式，保留原图尺寸和分包归属。
+export async function wechatImages(source, groups) {
+    const images = {};
+    const files = new Set(Object.keys(themes).flatMap(filesFor));
+    for (const file of files) {
+        const { hasAlpha } = await sharp(join(source, file)).metadata();
+        const folder = Object.keys(groups).find((name) => groups[name].includes(file)) ?? 'assets';
+        const name = file.replace(/\.webp$/, hasAlpha ? '.png' : '.jpg');
+        images['assets/' + file] = folder + '/' + name;
+    }
+    return images;
+}
+
+async function writeWechatImage(input, output) {
+    const image = sharp(input);
+    if (output.endsWith('.jpg')) {
+        await image.jpeg({ quality: 93 }).toFile(output);
+        return;
+    }
+    // 点选依赖物件轮廓，物件、包裹和适龄标识无损保存。装饰图用调色板控制包体。
+    const palette = /^(?:brand|jadeSpirits|\w+Skills|\w+Title)\.png$/.test(basename(output));
+    await image
+        .png({ palette, dither: 0.4, compressionLevel: 9, adaptiveFiltering: true })
+        .toFile(output);
+}
+
+// 浏览器共用微信的素材清单和路径校验。微信分包以外的旧素材仍移到包外。
 export async function copySliceAssets(source, dir, groups) {
     const root = await realpath('.');
-    const target = join('dist', 'wechat', 'slice');
+    const target = join('dist', groups ? 'wechat' : 'web', game.id);
     if (relative(root, await realpath(dir)) !== target) {
-        throw new Error('碰局输出目录指向其他位置，停止更新');
+        throw new Error(game.title + '输出目录指向其他位置，停止更新');
     }
     const files = new Set((await readdir(source)).filter(includeSliceAsset));
     const folders = { assets: files };
-    for (const [name, names] of Object.entries(groups)) {
+    for (const [name, names] of Object.entries(groups ?? {})) {
         folders[name] = new Set(names);
         for (const file of names) {
             if (!files.delete(file)) throw new Error('分包素材重复或缺失 ' + file);
         }
     }
 
+    const images = groups ? await wechatImages(source, groups) : {};
     let backup;
-    for (const [name, expected] of Object.entries(folders)) {
+    for (const [name, entries] of Object.entries(folders)) {
+        const expected = new Map();
+        for (const file of entries) {
+            const output = images['assets/' + file];
+            const filename = output ? basename(output) : file;
+            if (expected.has(filename)) throw new Error('素材输出同名 ' + filename);
+            expected.set(filename, file);
+        }
         const folder = join(dir, name);
         await mkdir(folder, { recursive: true });
         if (relative(root, await realpath(folder)) !== join(target, name)) {
@@ -74,16 +110,25 @@ export async function copySliceAssets(source, dir, groups) {
             const file = entry.name;
             const keep = expected.has(file) || (name !== 'assets' && file === 'game.js');
             if (keep && entry.isFile()) continue;
+            // 浏览器反复构建只淘汰已从源目录移除的音效，不动额外文件和子目录。
+            if (!groups && !keep) {
+                if (entry.isFile() && file.endsWith('.wav')) await unlink(join(folder, file));
+                continue;
+            }
             backup ??= await mkdtemp(join(root, 'dist', 'slice-backup-'));
             await mkdir(join(backup, name), { recursive: true });
             await rename(join(folder, file), join(backup, name, file));
         }
-        for (const file of expected) {
-            await copyFile(join(source, file), join(folder, file));
+        for (const [filename, file] of expected) {
+            const input = join(source, file);
+            const output = join(folder, filename);
+            if (filename !== file) await writeWechatImage(input, output);
+            else await copyFile(input, output);
         }
         if (name !== 'assets') await writeFile(join(folder, 'game.js'), ';\n');
     }
-    if (backup) console.log('碰局旧素材和附加文件已备份至 ' + backup);
+    if (backup) console.log(game.title + '旧素材和附加文件已备份至 ' + backup);
+    return images;
 }
 
 export async function reportSliceSize(dir, groups) {
@@ -106,6 +151,6 @@ export async function reportSliceSize(dir, groups) {
     await count(dir, '主包');
     const total = [...sizes.values()].reduce((sum, size) => sum + size, 0);
     const parts = [...sizes].map(([name, bytes]) => name + ' ' + bytes);
-    console.log('碰局微信包（字节） ' + parts.join('，') + '，总计 ' + total);
-    if (sizes.get('主包') > mainBudget) throw new Error('碰局微信主包超出项目 4 MiB 预算');
+    console.log(game.title + '微信包（字节） ' + parts.join('，') + '，总计 ' + total);
+    if (sizes.get('主包') > mainBudget) throw new Error(game.title + '微信主包超出项目 4 MiB 预算');
 }

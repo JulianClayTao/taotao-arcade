@@ -1,5 +1,6 @@
 import { center } from './layout.js';
 import { tau, smooth } from './jadeCast.js';
+import { drawProduce } from './fruitBook.js';
 import { glint } from './motifBurst.js';
 import { line, oval, finish, gradient } from '../../../utils/canvas.js';
 
@@ -16,7 +17,7 @@ function halo(ctx, x, y, radius, tint) {
     ctx.fillRect(x - radius, y - radius, 2 * radius, 2 * radius);
 }
 
-function moon(ctx, frame, layout) {
+function moon(ctx, frame, layout, produce) {
     const { x, y, t, age, flash } = frame;
     const plunge = smooth((t - 0.33) / 0.19);
     const px = x + (center - x) * 0.47 * (1 - plunge);
@@ -24,7 +25,8 @@ function moon(ctx, frame, layout) {
     const size = (0.4 + 0.6 * smooth(t * 4.3) + flash * 0.2) * (1 - 0.67 * smooth((t - 0.54) * 5));
     ctx.save();
     ctx.translate(px, py);
-    ctx.rotate(t * 1.33 - 1.23 + plunge * 0.47);
+    const tilt = t * 1.33 - 1.23 + plunge * 0.47;
+    ctx.rotate(tilt);
     ctx.scale(size, size);
     ctx.globalAlpha *= 1 - smooth((t - 0.53) / 0.22);
     halo(ctx, 0, 0, 94, '#46eaff');
@@ -56,6 +58,19 @@ function moon(ctx, frame, layout) {
     ctx.beginPath();
     ctx.arc(0, 0, 48, 1.44, 4.84);
     finish(ctx, null, gold, 1.75);
+    // 月轮朝向随爆点旋转，玉兔只随跃起姿势转动，落脚后让位给冰花。
+    if (frame.skill.kinds.includes(7) && t < 0.59) {
+        const u = smooth((t - 0.07) / 0.29);
+        const lift = 4 * u * (1 - u);
+        ctx.save();
+        ctx.globalAlpha *= smooth(t * 8) * (1 - smooth((t - 0.48) * 9.1));
+        ctx.translate(16 + (1 - u) * 86, 8 - 35 * lift);
+        ctx.rotate(Math.sin(u * tau) * 0.27 - tilt);
+        ctx.shadowColor = '#463565';
+        ctx.shadowBlur = 5;
+        drawProduce(ctx, produce, 7, 0, 0, 40 + 12 * u);
+        ctx.restore();
+    }
     ctx.rotate(-age * 2);
     oval(ctx, 0, 0, 75, 25, null, ice, 1.4, -0.38);
     for (let i = 0; i < 12; i++) {
@@ -140,9 +155,9 @@ function frostPath(ctx, frame, pos, progress) {
     ctx.restore();
 }
 
-function frost(ctx, frame, layout, poses) {
+function frost(ctx, frame, layout, poses, produce) {
     const { x, y, t, age, power } = frame;
-    moon(ctx, frame, layout);
+    moon(ctx, frame, layout, produce);
     if (t < 0.52) return;
     const spread = smooth((t - 0.52) / 0.29);
     crystal(ctx, x, y, 71, spread, age * 0.38);
@@ -278,9 +293,29 @@ function bolt(ctx, start, end, age, progress, strong) {
     ctx.restore();
 }
 
-function thunder(ctx, frame, layout, poses) {
+function thunder(ctx, frame, layout, poses, produce) {
     const { x, y, age, t, flash, power } = frame;
     const lean = (center - x) / 360;
+    const secret = frame.skill.secret;
+    const moonPoint = {
+        x: center + (x < center ? 78 : -78),
+        y: Math.max(139, layout.cy - layout.ry + 46)
+    };
+    if (secret) {
+        const rise = smooth(t * 4);
+        halo(ctx, moonPoint.x, moonPoint.y, 72 * rise + 1, '#93bbff');
+        drawProduce(ctx, produce, 5, moonPoint.x, moonPoint.y, 80 * rise + 1);
+        for (const side of [-1, 1]) {
+            drawProduce(
+                ctx,
+                produce,
+                10,
+                moonPoint.x + side * (64 - rise * 41 + 17 * Math.sin(t * 9)),
+                moonPoint.y + 16,
+                61 * rise + 1
+            );
+        }
+    }
     const length = Math.min(174, Math.max(97, y - 61));
     ctx.save();
     ctx.globalAlpha *= 1 - smooth((t - 0.59) * 4.6);
@@ -292,10 +327,18 @@ function thunder(ctx, frame, layout, poses) {
     if (nodes.length < 2 || t < 0.28) return;
 
     const tip = nodes[nodes.length - 1];
-    const cloud = {
-        x: center + (x < center ? 98 : -98),
-        y: Math.max(16, layout.cy - layout.ry - 82)
-    };
+    const cloud = secret
+        ? moonPoint
+        : {
+              x: center + (x < center ? 98 : -98),
+              y: Math.max(106, layout.cy - layout.ry + 11)
+          };
+    for (const [i, point] of nodes.entries()) {
+        const snap = 1 - smooth(Math.abs(t - 0.29 - (nodes.length - i - 1) * 0.057) * 16);
+        if (!snap) continue;
+        halo(ctx, point.x, point.y, 25 * snap, gold);
+        glint(ctx, point.x, point.y, 15 * snap, 6 * snap, white);
+    }
     const charge = smooth((t - 0.28) * 7);
     const strike = smooth((t - 0.418) / 0.102);
     ctx.save();
@@ -321,6 +364,17 @@ function thunder(ctx, frame, layout, poses) {
         ctx.save();
         ctx.globalAlpha *= 1 - 0.84 * smooth((step - 1.3) * 0.49);
         bolt(ctx, previous, target, age, smooth(step), false);
+        if (secret && t > 0.68) {
+            const fork = smooth((t - 0.68) * 14);
+            bolt(
+                ctx,
+                moonPoint,
+                target,
+                age + index * 0.11,
+                fork,
+                index === power.targets.length - 1
+            );
+        }
         const z = smooth(step);
         halo(ctx, target.x, target.y, 1 + 31 * z, '#ae8bff');
         glint(ctx, target.x, target.y, 15 * z, 26 * z, white);
@@ -329,13 +383,13 @@ function thunder(ctx, frame, layout, poses) {
     }
 }
 
-export function drawElements(ctx, frame, layout, poses) {
+export function drawElements(ctx, frame, layout, poses, produce) {
     ctx.save();
     ctx.shadowColor = 'transparent';
     ctx.shadowBlur = 0;
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    if (frame.form === 2) frost(ctx, frame, layout, poses);
-    if (frame.form === 3) thunder(ctx, frame, layout, poses);
+    if (frame.form === 2) frost(ctx, frame, layout, poses, produce);
+    if (frame.form === 3) thunder(ctx, frame, layout, poses, produce);
     ctx.restore();
 }

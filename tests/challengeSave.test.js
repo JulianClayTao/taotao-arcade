@@ -1,16 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { openSlice } from './utils/sliceHost.js';
+import { openSlice, introRoute } from './utils/sliceHost.js';
 import { setup, resolve } from '../src/games/slice/utils/board.js';
 import { newFusion } from '../src/games/slice/utils/fusion.js';
+import { themes } from '../src/games/slice/config/themes.js';
 import { newMission } from '../src/games/slice/utils/mission.js';
 import { readChallenge, saveChallenge } from '../src/games/slice/utils/challengeSave.js';
 
 function startChallenge(options = {}) {
     const state = {
         theme: 'orchard',
-        board: setup(1, () => 0, true),
+        board: setup(1, () => 0),
         canRevive: true,
         uses: { undo: 1, hint: 1, shuffle: 1 },
         mission: newMission(),
@@ -90,7 +91,7 @@ test('暂停重开或回大厅须确认，取消不丢盘面，放弃只登记�
 
 test('没有可用广告时超时立即入榜，重开和刷新不重复计分', async (t) => {
     // 回归原有漏记场景，清掉 15 个、得分 1900，超时应立即记下 11% 的进度。
-    let board = setup(1, () => 0, true);
+    let board = setup(1, () => 0);
     for (let kind = 0; kind < 5; kind++) {
         for (let i = 0; i < 3; i++) {
             const tile = board.tiles.find((item) => item.kind === kind);
@@ -222,16 +223,16 @@ test('待复活页重进静默显示，放弃直接回大厅只记一次', async
 
 test('损坏的盘面、历史和无效任务数据不会覆盖旧的本机战绩', () => {
     const data = startChallenge().challenge;
-    assert.ok(readChallenge(data, true));
-    assert.deepEqual(readChallenge({ ...data, history: [null] }, true).history, []);
-    assert.equal(readChallenge({ ...data, move: { ...data.move, mission: {} } }, true), null);
+    assert.ok(readChallenge(data));
+    assert.deepEqual(readChallenge({ ...data, history: [null] }).history, []);
+    assert.equal(readChallenge({ ...data, move: { ...data.move, mission: {} } }), null);
     data.move.board.tiles[1].id = data.move.board.tiles[0].id;
-    assert.equal(readChallenge(data, true), null);
+    assert.equal(readChallenge(data), null);
 });
 
 test('六个不同单件超时后退两件，四主题均可按金圈连续点击，刷新后还能接着消', async (t) => {
     for (const theme of ['orchard', 'jade', 'workshop', 'lantern']) {
-        let board = setup(1, () => 0, true);
+        let board = setup(1, () => 0);
         for (const id of [129, 128, 126, 124, 123, 120]) {
             const tile = board.tiles.find((t) => t.id === id);
             board = resolve(board, tile).board;
@@ -408,7 +409,7 @@ test('微信第二关分包断网保留原局，网络恢复后重试不回大�
     loadImage.onDemand = true;
     const host = await openSlice(t, null, { saved, loadImage, openLobby: false });
     host.advance(12000);
-    assert.ok(host.frame.labels.includes('载入失败，点此重试'));
+    assert.ok(host.frame.labels.includes('重试原局'));
     assert.deepEqual(host.frame.saved, saved);
     assert.ok(!files.includes('assets/kitchen.webp'));
 
@@ -416,7 +417,142 @@ test('微信第二关分包断网保留原局，网络恢复后重试不回大�
     host.tap(195, 346);
     await new Promise((resolve) => setImmediate(resolve));
     host.advance(100);
+    assert.ok(host.frame.labels.includes('健康游戏忠告'));
+    host.tap(69, 507);
+    host.advance(5000);
+    host.game.suspend();
+    host.tap(195, host.view.height - 48);
+    assert.ok(host.frame.labels.includes('进入游戏'));
+    host.tap(195, host.view.height - 48);
     assert.ok(host.frame.labels.includes('已暂停'));
     assert.ok(host.frame.labels.includes('04:40'));
     assert.ok(files.includes('assets/town.webp'));
+});
+
+function offlineImages(t, theme) {
+    t.mock.method(console, 'warn', () => {});
+    const blocked = new Set(['assets/' + themes[theme].hall + '.webp']);
+    async function loadImage(path) {
+        if (blocked.has(path)) throw new Error('断网');
+        return { path, width: 1200, height: 900 };
+    }
+
+    loadImage.onDemand = true;
+    return { blocked, loadImage };
+}
+
+async function loadAt(host, y) {
+    host.tap(195, y);
+    await new Promise(setImmediate);
+    host.advance(50);
+}
+
+for (const theme of ['jade', 'workshop', 'lantern']) {
+    test(themes[theme].name + '断网可以临时玩果园，重试原局不丢盘面、设置和时间', async (t) => {
+        const { blocked, loadImage } = offlineImages(t, theme);
+        const saved = startChallenge({ theme, fusion: newFusion(theme) });
+        const original = JSON.parse(JSON.stringify(saved.challenge));
+        saved.concealed = { level: 1, unlocked: 1 };
+        saved.theme = theme;
+        const host = await openSlice(t, null, { saved, loadImage, openLobby: false });
+        const { game, frame, tap, advance } = host;
+        assert.ok(frame.labels.includes('原局已保留'));
+        assert.equal(game.hit(195, 285), false);
+        game.input({ type: 'down', x: 195, y: 399 });
+        game.input({ type: 'cancel' });
+        game.input({ type: 'up', x: 195, y: 399 });
+        advance(100);
+        assert.ok(frame.labels.includes('先玩晴日果园'));
+
+        blocked.add('assets/kitchen.webp');
+        await loadAt(host, 399);
+        assert.ok(frame.labels.includes('重试原局'));
+        assert.deepEqual(frame.saved, saved);
+        blocked.delete('assets/kitchen.webp');
+        await loadAt(host, 399);
+        assert.ok(frame.labels.includes('健康游戏忠告'));
+        tap(195, 645);
+        assert.ok(frame.labels.includes('果园临时挑战'));
+        assert.ok(frame.labels.includes('继续' + themes[theme].name + ' · 第二关'));
+        game.input({ type: 'down', x: 300, y: 469 });
+        game.input({ type: 'up', x: 85, y: 469 });
+        assert.equal(game.backdrop.path, 'assets/kitchen.webp');
+        await loadAt(host, 469);
+        assert.ok(frame.labels.includes('原局暂时无法加载，请稍后重试'));
+
+        tap(195, 532);
+        advance(1900);
+        choose(host, 23);
+        advance(600);
+        tap(366, 20);
+        tap(195, 463);
+        tap(195, 511);
+        assert.ok(frame.labels.includes('果园临时挑战'));
+        assert.deepEqual(frame.saved.challenge, original);
+        assert.deepEqual(frame.saved.concealed, saved.concealed);
+        assert.equal(frame.saved.theme, theme);
+        assert.equal(frame.saved.muted, true);
+
+        blocked.clear();
+        await loadAt(host, 469);
+        assert.equal(game.backdrop.path, 'assets/' + themes[theme].hall + '.webp');
+        assert.ok(frame.labels.includes('已暂停'));
+        advance(3500);
+        assert.ok(frame.labels.includes('04:40'));
+        tap(195, 319);
+        assert.deepEqual(frame.saved.challenge.move.board, saved.challenge.move.board);
+        assert.equal(frame.saved.fruitStats.runs.length, 0);
+        assert.equal(frame.saved.muted, true);
+    });
+}
+
+test('从同批次备份断网续局，果园写入后重启仍能恢复原来的复活奖励', async (t) => {
+    const theme = 'jade';
+    const { blocked, loadImage } = offlineImages(t, theme);
+    const saved = startChallenge({ theme, fusion: newFusion(theme), screen: 'revived' });
+    saved.revision = 5;
+    const host = await openSlice(t, null, { saved, loadImage });
+    const { frame, reload, tap, advance } = host;
+    frame.backup = JSON.parse(JSON.stringify(saved));
+    frame.saved.challenge.move.board.tiles = [];
+    const game = await reload();
+    await loadAt(host, 399);
+    tap(195, 532);
+    advance(1900);
+    game.suspend();
+    assert.deepEqual(frame.saved.challenge, frame.backup.challenge);
+    assert.ok(frame.saved.revision > 5);
+    blocked.clear();
+    await reload();
+    assert.ok(frame.labels.includes('复活成功'));
+    assert.ok(frame.labels.includes('04:40'));
+});
+
+test('果园临时挑战打到第二关并失败，只记一次战绩，不给广告、不覆写原局', async (t) => {
+    const theme = 'workshop';
+    const { blocked, loadImage } = offlineImages(t, theme);
+    const saved = startChallenge({ theme, fusion: newFusion(theme), left: 73 });
+    const original = JSON.parse(JSON.stringify(saved.challenge));
+    const host = await openSlice(t, null, { saved, loadImage, rewarded: { demo: true } });
+    const { tap, frame, advance, reload } = host;
+    await loadAt(host, 399);
+    tap(195, 532);
+    advance(1800);
+    host.replay(introRoute);
+    advance(1500);
+    assert.ok(frame.labels.includes('05:00'));
+    assert.deepEqual(frame.backup.challenge, original);
+    fill(host);
+    advance(1000);
+    assert.ok(frame.labels.includes('七槽已满'));
+    assert.ok(!frame.labels.some((text) => text.includes('视频')));
+    assert.deepEqual(frame.saved.challenge, original);
+    assert.deepEqual(frame.backup.challenge, original);
+    assert.equal(frame.saved.fruitStats.runs.length, 1);
+    assert.equal(frame.saved.fruitStats.runs[0].theme, 'orchard');
+    blocked.clear();
+    await reload();
+    assert.ok(frame.labels.includes('已暂停'));
+    assert.ok(frame.labels.includes('01:13'));
+    assert.equal(frame.saved.fruitStats.runs.length, 1);
 });

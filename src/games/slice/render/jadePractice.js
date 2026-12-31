@@ -10,6 +10,7 @@ import { createLanternSky } from './lanternSky.js';
 import { resolve } from '../utils/board.js';
 import { newFusion } from '../utils/fusion.js';
 import { skills } from '../config/skills.js';
+import { themes } from '../config/themes.js';
 import { effectTitle } from '../utils/jadePower.js';
 import { box, oval, label, gradient } from '../../../utils/canvas.js';
 import { themeStyles } from '../config/themeStyles.js';
@@ -24,7 +25,8 @@ function makeBoard(skill, theme) {
     const other = (kind + 1) % 12;
     const third = (kind + 2) % 12;
     const holds = [kind, kind, other, other];
-    if (skill.form === 5) holds.push(third, third);
+    if (skill.secret && theme === 'workshop') holds.push(third, (third + 1) % 12);
+    else if (skill.form === 5) holds.push(third, third);
     else holds.push(third);
     const tray = holds.map((kind, i) => ({ id: 51 + i, kind, hidden: 0, x: 0, y: 0, z: 0 }));
     const tiles = [];
@@ -105,7 +107,11 @@ function footer(ctx, layout, active, style) {
 export function createPractice(skill, art, play, vibrate) {
     const { theme } = art;
     const lantern = theme === 'lantern';
-    const { effects, awakening } = skills[theme];
+    const { effects, awakening, secret } = skills[theme];
+    const materials = skill.kinds.map((kind) => themes[theme].items[kind]).join(' + ');
+    const intro = skill.secret
+        ? materials + ' · ' + secret.bonus
+        : effects[skill.form] + ' · 即将演示中间爆点';
     const style = themeStyles[theme];
     const room = {
         ...art,
@@ -158,7 +164,8 @@ export function createPractice(skill, art, play, vibrate) {
                 summary = '三连爆 · ' + awakening;
             }
             if (step.fusion) state.fusion = step.fusion;
-            room.resonance.emit(p.x, p.y, p.tile.kind, index, step.power?.skill.form);
+            if (!skillSound || !lantern)
+                room.resonance.emit(p.x, p.y, p.tile.kind, index, step.power?.skill.form);
             if (!skillSound) play(index > 1 ? 'slam' : 'hit', index, p.tile.kind);
         } else if (type === 'drop') play('land', index);
         else if (type === 'reward' && lantern) play('combo', index);
@@ -271,12 +278,19 @@ export function createPractice(skill, art, play, vibrate) {
             else if (press?.tile && preview?.power) castCaption(ctx, view, preview.power);
             else {
                 let action = summary;
-                if (!action)
-                    action = auto
-                        ? effects[skill.form] + ' · 即将演示中间爆点'
-                        : '按住金圈滑动换点，松手释放';
-                if (lantern) box(ctx, 53, y - 16, 284, 32, 16, style.ink + 'f5', style.trim, 1.3);
-                label(ctx, action, 195, y, 16, lantern ? ivory : style.ink, 900);
+                if (!action) action = auto ? intro : '按住金圈滑动换点，松手释放';
+                const small = action.length > 16;
+                if (lantern || small)
+                    box(ctx, 28, y - 16, 334, 32, 16, style.ink + 'f5', style.trim, 1.3);
+                label(
+                    ctx,
+                    action,
+                    195,
+                    y,
+                    small ? 13 : 16,
+                    lantern || small ? ivory : style.ink,
+                    900
+                );
             }
             footer(ctx, view, summary, style);
         }

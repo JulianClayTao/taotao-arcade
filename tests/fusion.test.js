@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { charge, recipe, newFusion } from '../src/games/slice/utils/fusion.js';
+import { charge, recipe, newFusion, recipeById } from '../src/games/slice/utils/fusion.js';
 import { skills } from '../src/games/slice/config/skills.js';
 import { themes } from '../src/games/slice/config/themes.js';
 import { sampleSkill } from '../src/games/slice/render/skillBook.js';
@@ -14,6 +14,7 @@ for (const [theme, { name, items }] of Object.entries(themes)) {
             for (let b = 1; b < c; b++) {
                 for (let a = 0; a < b; a++) {
                     const skill = recipe(theme, [a, b, c]);
+                    assert.deepEqual(recipeById(theme, skill.id), skill);
                     assert.deepEqual(recipe(theme, [b, c, a]), skill);
                     assert.deepEqual(recipe(theme, [c, b, a]), skill);
                     assert.ok(skill.id > 0 && skill.id <= 220);

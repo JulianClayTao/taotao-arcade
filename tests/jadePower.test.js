@@ -11,7 +11,7 @@ import { planJade } from '../src/games/slice/utils/jadePower.js';
 import { sampleSkill } from '../src/games/slice/render/skillBook.js';
 
 const view = { width: 390, height: 693, left: 0, right: 0, top: 0, bottom: 0 };
-const layout = measure(view, 0, true, 1);
+const layout = measure(view, 0, 1);
 
 function tile(id, kind, x = 0, y = 0, z = 0, hidden = 0) {
     return { id, kind, x, y, z, hidden };
@@ -141,13 +141,13 @@ test('竹节引雷按住换爆点会换目标，松手后按预览编号破封�
     assert.ok(full.power.targets.every((id) => full.flipped.includes(id) && id !== full.glimpse));
 });
 
-test('梅花优先归还末尾单件，已有对子不动，连爆中的史诗技能能归还两件', () => {
-    const { board, center, fusion } = ready(4, sealed(), [8, 9, 10, 9]);
+test('白鹿优先归还末尾单件，已有对子不动，连爆中的史诗技能能归还两件', () => {
+    const { board, center, fusion } = ready(4, sealed(), [8, 7, 10, 7]);
     const step = resolve(board, center, fusion).steps[0];
     assert.deepEqual(step.power.returning, [105]);
     assert.deepEqual(
         step.board.tray.map((t) => t.kind),
-        [8, 9, 9]
+        [8, 7, 7]
     );
     assert.ok(exposed(step.board).some((t) => t.id === 105 && !t.hidden));
     const first = tile(1, 4);
@@ -205,7 +205,7 @@ test('化龙预览只告知有对子，结算才破封并抽出底层第三个�
 
 test('随机挑战逐手到通关，每波只消除配对的三件，保留余下每件的编号和花色', () => {
     for (const seed of [1, 2, 3, 5, 9, 21]) {
-        let board = setup(1, landingRandom(1234, seed), true);
+        let board = setup(1, landingRandom(1234, seed));
         let fusion = newFusion();
         const stock = new Map(board.tiles.map((t) => [t.id, t.kind]));
         let status = 'play';

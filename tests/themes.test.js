@@ -7,9 +7,9 @@ import { createJadeAudio } from '../src/games/slice/utils/jadeAudio.js';
 
 test('果园按不同花色计数，连爆逐组计入，切换主题与回退不污染原进度', () => {
     const board = setup(1, () => 0);
-    const first = resolve(board, 111);
-    const second = resolve(first.board, 127);
-    const third = resolve(second.board, 128);
+    const first = resolve(board, 123);
+    const second = resolve(first.board, 105);
+    const third = resolve(second.board, 15);
     let mission = advance('orchard', newMission(), second);
     assert.equal(progress('orchard', mission), 0);
     mission = advance('orchard', mission, third);
@@ -29,7 +29,7 @@ test('果园按不同花色计数，连爆逐组计入，切换主题与回退�
 test('工坊只计入实际闪过又反扣的牌，重复选择同一编号不会叠加', () => {
     let board = setup(1, () => 0);
     let mission = newMission();
-    for (const id of [111, 127, 128, 124, 116, 117, 114]) {
+    for (const id of [123, 105, 104, 35, 117, 118, 9, 98, 101, 120, 44, 126, 97, 99]) {
         const result = resolve(board, id);
         board = result.board;
         mission = advance('workshop', mission, result);

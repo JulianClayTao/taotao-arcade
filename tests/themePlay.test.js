@@ -3,7 +3,30 @@ import assert from 'node:assert/strict';
 
 import { openSlice } from './utils/sliceHost.js';
 import { levels, kindCount } from '../src/games/slice/config/levels.js';
+import { skills } from '../src/games/slice/config/skills.js';
 import { themes, introItems } from '../src/games/slice/config/themes.js';
+
+test('四个主题的图谱按配方试招，返回时不写入实战记录', async (t) => {
+    const { frame, tap } = await openSlice(t);
+    for (const theme of ['orchard', 'workshop', 'lantern', 'jade']) {
+        if (theme !== 'orchard') tap(299, 469);
+        const saved = structuredClone(frame.saved);
+        tap(195, 583);
+        const { names, effects } = skills[theme];
+        for (const [i, name] of names.entries()) {
+            assert.ok(frame.labels.includes(name));
+            assert.ok(frame.labels.includes(effects[i]));
+            // 上排点技能图，下排点材料，均应进入对应的练习。
+            tap(95 + (i % 3) * 100, i < 3 ? 220 : 467);
+            assert.ok(frame.labels.includes('试招 · ' + name), name);
+            tap(366, 20);
+            assert.ok(frame.labels.includes('组合技图谱'));
+        }
+        tap(336, 108);
+        assert.ok(frame.labels.includes(themes[theme].name));
+        assert.deepEqual(frame.saved, saved);
+    }
+});
 
 test('四个主题均可从大厅入场，沿高亮提示三连爆，返回大厅后仅点亮本主题图鉴', async (t) => {
     const { frame, game, advance, tap } = await openSlice(t);
@@ -19,8 +42,14 @@ test('四个主题均可从大厅入场，沿高亮提示三连爆，返回大�
         assert.equal(game.hit(278, 546), false);
         const saved = structuredClone(frame.saved);
         // 试听允许未解锁的物件，但不误点下层大厅或写入收集记录。
-        for (const [kind, item] of items.entries()) {
-            tap(81 + (kind % 4) * 76, 256 + Math.floor(kind / 4) * 104);
+        const order = themes[theme].shelfOrder ?? [...items.keys()];
+        assert.deepEqual(
+            [...order].sort((a, b) => a - b),
+            [...items.keys()]
+        );
+        for (const [slot, kind] of order.entries()) {
+            const item = items[kind];
+            tap(81 + (slot % 4) * 76, 256 + Math.floor(slot / 4) * 104);
             assert.ok(frame.labels.some((label) => label.includes('试听 · ' + item)));
             assert.ok(frame.labels.includes('试放消除'));
             tap(278, 546);
@@ -75,6 +104,35 @@ test('四个主题均可从大厅入场，沿高亮提示三连爆，返回大�
         assert.ok(frame.labels.includes('3 / 12'));
         for (const item of introItems(theme)) assert.ok(frame.labels.includes(item), item);
         tap(15, 220);
+    }
+});
+
+test('玉雕按场景陈列，换位后仍按原编号点亮、试听和试放', async (t) => {
+    const events = [];
+    const { frame, tap, advance } = await openSlice(t, null, {
+        openLobby: 'jade',
+        saved: { fruitStats: { collections: { jade: { seen: [2, 7] } } } },
+        createSound: (path) => ({
+            play() {
+                events.push(path);
+            },
+            stop() {}
+        })
+    });
+    tap(78, 638);
+    assert.ok(frame.labels.includes('2 / 12'));
+    for (const [x, y, name, sound] of [
+        [157, 289, '蓝莲', 'tapWaterlily'],
+        [233, 497, '玉兔', 'tapRabbit']
+    ]) {
+        assert.ok(frame.labels.includes(name));
+        events.length = 0;
+        tap(x, y);
+        assert.ok(frame.labels.includes('试听 · ' + name));
+        assert.ok(events.includes('assets/' + sound + '.wav'));
+        tap(278, 546);
+        advance(320);
+        assert.ok(frame.labels.includes('2 / 12'));
     }
 });
 

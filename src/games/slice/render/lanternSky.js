@@ -1,5 +1,6 @@
 import { clamp, smooth } from './jadeCast.js';
 import { blastPalettes } from './themeBurst.js';
+import { timing } from '../config/itemTiming.js';
 import { line, oval } from '../../../utils/canvas.js';
 
 const tau = Math.PI * 2;
@@ -250,7 +251,7 @@ export function drawSalute(ctx, event, preview) {
             end,
             alt: preview ? -127 : 111 - event.y,
             arc: end > 0 ? 16 : -16,
-            flight: 0.29,
+            flight: timing.salute,
             color: '#fe5287',
             large: true,
             local: true,
@@ -271,10 +272,32 @@ export function drawSalute(ctx, event, preview) {
         ctx.fillRect(s.end - 119, s.alt - 119, 238, 238);
     }
     ctx.globalCompositeOperation = 'lighter';
+    if (s.age < s.flight) {
+        const rise = s.age / s.flight;
+        halo(ctx, 0, 0, 43, '#ffb634', (1 - rise) * 0.85);
+        ctx.globalAlpha = 1 - rise;
+        for (let i = -4; i <= 4; i++) {
+            const x = i * 9 * rise;
+            const y = (47 * rise - 86 + 6 * Math.abs(i)) * rise;
+            line(ctx, [x, y, x * 0.7, y + 12], '#ffce5d', 2);
+        }
+    }
     trail(ctx, s, 1);
     // 飞行结束后加速星屑的飘落，下一轮消除开始前收净。
     s.age = s.flight + (event.age - s.flight) * 2.15;
     flare(ctx, s, 1);
+    // 主花之后补一圈延迟发亮的金星，随余辉一起下落。
+    const glow = (event.age - s.flight - 0.084) / 0.54;
+    if (glow <= 0 || glow >= 1) return;
+    const radius = s.size * (0.17 + 0.58 * (1 - (1 - glow) ** 3));
+    ctx.globalAlpha = Math.sin(Math.PI * glow);
+    for (let i = 0; i < 21; i++) {
+        const a = (i * tau) / 21 + 0.24 * glow;
+        const x = s.end + Math.cos(a) * radius;
+        const y = s.alt + Math.sin(a) * radius + 41 * glow * glow;
+        oval(ctx, x, y, 3.7, 1.7, '#ffde6f', null, 0, a);
+        oval(ctx, x, y, 1.3, 1.3, '#fff');
+    }
 }
 
 export function createLanternSky(play) {
@@ -316,13 +339,13 @@ export function createLanternSky(play) {
             count = undefined;
             time = next = serial = 0;
         },
-        emit(x, y, kind, force, form) {
+        emit(x, y, kind, force, form, secret = false, hasRocket = kind === 10) {
             if (force < 0.3) return;
             pulse(x, Math.min(0.95, force * 0.67));
             if (force < 1) return;
             // 烟花筒的主火箭在物件前方绘制。这里只让灯火和水面随开花亮起。
             if (kind === 10 && form === undefined) {
-                pulse(x + (195 - x) * 0.55, 1.35, 0.34);
+                pulse(x + (195 - x) * 0.55, 1.35, timing.salute + 0.05);
                 return;
             }
             const color =
@@ -330,6 +353,9 @@ export function createLanternSky(play) {
                     ? bloomColors[form]
                     : blastPalettes.lantern[kind]?.[1] || '#ffae42';
             const side = x > 195 ? 1 : -1;
+            // 背景烟花让出主声，只有烟花筒参与引爆或全城庆典时才叠加升空声。
+            const celebration = form === 5 || secret || (form === 3 && hasRocket);
+            const silent = force >= 4 && form !== undefined && !celebration;
             const end = clamp((x - 44) / 302) * 302 + 44;
             launch(
                 x,
@@ -339,15 +365,29 @@ export function createLanternSky(play) {
                 color,
                 force >= 2,
                 0,
-                false,
+                silent,
                 form ?? outlines[kind]
             );
             if (force >= 2)
-                launch(x, y, 195 - side * 117, 82, form === 1 ? '#48edff' : '#ff6778', false, 0.17);
-            if (force >= 4) launch(x, y, 195 + side * 84, 70, '#ffd574', true, 0.33);
+                launch(
+                    x,
+                    y,
+                    195 - side * 117,
+                    82,
+                    form === 1 ? '#48edff' : '#ff6778',
+                    false,
+                    0.17,
+                    silent
+                );
+            if (force >= 4) launch(x, y, 195 + side * 84, 70, '#ffd574', true, 0.33, silent);
             if (form === 3 && force >= 4) {
-                launch(x, y, 193 + side * 141, 102, '#ff572c', false, 0.44);
-                launch(x, y, 195 - side * 148, 75, '#ff434d', false, 0.52);
+                launch(x, y, 193 + side * 141, 102, '#ff572c', false, 0.44, silent);
+                launch(x, y, 195 - side * 148, 75, '#ff434d', false, 0.52, silent);
+            }
+            if (secret) {
+                launch(x, y, 85, 51, '#5beaff', true, 0.26, true, 1);
+                launch(x, y, 305, 51, '#fd8dff', true, 0.26, true, 1);
+                launch(x, y, 195, 65, '#ffef92', true, 0.59, false, 5);
             }
             if (form === 5 && force >= 4) {
                 launch(x, y, 61, 50, '#ffb328', true, 0.57);

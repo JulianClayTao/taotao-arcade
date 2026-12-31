@@ -162,7 +162,7 @@ test('四主题随机发牌和爆破后，逐格验证复活路线、库存与�
     for (const [i, theme] of Object.keys(themes).entries()) {
         for (let seed = 1; seed <= 12; seed++) {
             const random = landingRandom(seed, i + 1);
-            let board = setup(1, random, true);
+            let board = setup(1, random);
             for (const id of planRevival(board, 0, 'timeout').match) {
                 board = resolve(board, id, newFusion(theme)).board;
             }

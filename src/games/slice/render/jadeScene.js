@@ -1,6 +1,6 @@
 import { tau, clamp, smooth } from './jadeCast.js';
-import { drawProduce } from './fruitBook.js';
 import { drawBud, drawSpirit } from './jadeWings.js';
+import { leap, lotus, clouds, ridges, waterlily } from './jadeRelics.js';
 import { glint } from './motifBurst.js';
 import { drawElements } from './jadeElements.js';
 import { line, oval, finish, gradient } from '../../../utils/canvas.js';
@@ -186,6 +186,35 @@ function current(ctx, x, y, r, angle, color) {
     ctx.restore();
 }
 
+// 水面、山影和云气在主角俯冲前让出爆点，云层向两侧飘出盘沿。
+function landscape(ctx, frame, art) {
+    const { x, y, form, t } = frame;
+    const open = smooth(t * 3);
+    const drift = smooth((t - 0.4) * 2);
+    ctx.save();
+    ctx.globalAlpha *= 1 - smooth((t - 0.51) * 2.4);
+    ctx.translate(x, y);
+    if (form === 0) {
+        ctx.scale(0.85, 0.67);
+        lotus(ctx, t, open, frame, art.produce);
+    } else {
+        if (form === 1) {
+            ctx.save();
+            ctx.scale(1.48, 1.14);
+            ridges(ctx, t);
+            ctx.restore();
+        }
+        for (const side of [-1, 1]) {
+            ctx.save();
+            ctx.translate(side * (53 + 89 * drift), side * 19 - 22 * open);
+            ctx.scale(side * 0.75, 0.63);
+            clouds(ctx, t, open);
+            ctx.restore();
+        }
+    }
+    ctx.restore();
+}
+
 // 从盏沿朝实际爆点收拢。选择不同的玉雕，飞燕落点与双鱼的轨迹随之改变。
 function flight(ctx, frame, layout) {
     const { t, x, y, age, form, color } = frame;
@@ -217,7 +246,7 @@ function flight(ctx, frame, layout) {
     }
 }
 
-function bloom(ctx, frame, poses) {
+function bloom(ctx, frame, poses, produce, layout) {
     const { x, y, t, age, color, power } = frame;
     const grow = smooth(t * 2.1);
     const targets = power.returning.length ? power.returning : power.targets;
@@ -246,11 +275,23 @@ function bloom(ctx, frame, poses) {
         }
         halo(ctx, px, py, 65, color, 0.7);
     }
+    const target = poses.get(targets[0]) ?? frame;
+    const approach = smooth((t - 0.11) / 0.41);
+    const start = { x: x > 195 ? x - 106 : x + 106, y: y + 24 };
+    if (frame.skill.kinds.includes(9)) {
+        const end = {
+            x: Math.max(43, Math.min(347, target.x)),
+            y: Math.min(layout.trayY - 48, target.y - 29)
+        };
+        leap(ctx, produce, start, end, approach, 87 + 13 * grow);
+    }
     ctx.save();
-    ctx.translate(x, y);
+    const lift = power.returning.length ? smooth((t - 0.38) * 7) : 0;
+    ctx.translate(target.x + (target.x < 195 ? 1 : -1) * 33 * lift, target.y - 22 * lift);
     ctx.rotate(t * 1.27);
-    ctx.scale(0.42 + grow * 0.89, 0.42 + grow * 0.89);
-    drawSpirit(ctx, 4, age, grow);
+    const bud = 0.16 + grow * 0.38 - 0.25 * lift;
+    ctx.scale(bud, bud);
+    drawBud(ctx, age, grow);
     ctx.restore();
 }
 
@@ -371,6 +412,13 @@ function ascend(ctx, frame, layout, produce) {
     oval(ctx, 195, layout.cy, radius, radius, '#023844af', gold, 7);
     oval(ctx, 195, layout.cy, radius + 5, radius + 5, null, ivory, 2);
     current(ctx, 195, layout.cy, radius - 14, age * 4, sea);
+    // 蓝莲沿月门下缘绽放，把中间的冲刺路线留给锦鲤和龙头。
+    if (gate > 0) {
+        ctx.translate(195, layout.cy + radius * 0.78);
+        const bloom = clamp(t * 2.05);
+        ctx.scale(0.82, 0.82);
+        waterlily(ctx, bloom, smooth(bloom * 2.5));
+    }
     ctx.restore();
     if (t < 0.19) {
         ctx.save();
@@ -450,7 +498,7 @@ function burst(ctx, frame) {
 }
 
 export function jadeScene(ctx, frame, layout, poses, art, produce) {
-    const { x, y, t, age, color, form, fade, power, skill } = frame;
+    const { x, y, age, color, form, fade, power, skill } = frame;
     if (!fade) return;
     ctx.save();
     ctx.lineCap = 'round';
@@ -464,18 +512,6 @@ export function jadeScene(ctx, frame, layout, poses, art, produce) {
     current(ctx, 195, layout.cy, r - 8, age * 4, color);
     current(ctx, 195, layout.cy, r - 8, age * 4 + Math.PI, color);
 
-    if (t < 0.36) {
-        const u = smooth(t / 0.36);
-        for (let i = 0; i < 3; i++) {
-            const a = (i * tau) / 3 + t * 10;
-            const px =
-                69 + i * 23 + (x - 69 - i * 23) * u + Math.cos(a) * 65 * Math.sin(u * Math.PI);
-            const top = (layout.cy - layout.ry + 46) * 0.5;
-            const py = top + (y - top) * u + Math.sin(a) * 63 * Math.sin(u * Math.PI);
-            halo(ctx, px, py, 34, color, 0.87);
-            drawProduce(ctx, art.produce, skill.kinds[i], px, py, 37);
-        }
-    }
     for (const id of power.targets) {
         const p = poses.get(id);
         if (!p) continue;
@@ -484,9 +520,10 @@ export function jadeScene(ctx, frame, layout, poses, art, produce) {
         glint(ctx, p.x + radius, p.y, 4, 8, ivory);
     }
 
-    if (form === 0 || form === 1) flight(ctx, frame, layout);
-    if (form === 2 || form === 3) drawElements(ctx, frame, layout, poses);
-    if (form === 4) bloom(ctx, frame, poses);
+    if (form <= 2) landscape(ctx, frame, art);
+    if (form === 1 || (form === 0 && skill.kinds.includes(0))) flight(ctx, frame, layout);
+    if (form === 2 || form === 3) drawElements(ctx, frame, layout, poses, art.produce);
+    if (form === 4) bloom(ctx, frame, poses, art.produce, layout);
     if (form === 5) ascend(ctx, frame, layout, produce);
     burst(ctx, frame);
     ctx.restore();

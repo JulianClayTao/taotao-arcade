@@ -18,6 +18,14 @@ export const skills = {
         encore: 1.88,
         awakening: '万家齐明',
         legend: [0, 2, 5],
+        secret: { kinds: [0, 4, 10], name: '满城花火', bonus: '多开一只锦囊' },
+        samples: [
+            [0, 1, 9],
+            [2, 3, 8],
+            [1, 5, 7],
+            [0, 2, 4],
+            [0, 3, 5]
+        ],
         names: ['灯映长街', '锦鲤跃门', '金玉满堂', '爆竹迎春', '福从天降', '三阳开泰'],
         colors: ['#ffd361', '#ff9b61', '#ffed89', '#ff7965', '#ffacbb', '#ffe598'],
         dark: '#330e22',
@@ -36,8 +44,16 @@ export const skills = {
         duration: [1.34, 1.15, 1.28, 1.52, 1.65, 2.38],
         encore: 1.55,
         awakening: '双龙觉醒',
+        secret: { kinds: [1, 5, 10], name: '月隐雷鸣', bonus: '多开一只玉匣' },
         legend: [0, 2, 5],
-        names: ['锦鲤引潮', '飞燕卷风', '弯月凝霜', '竹节引雷', '梅花回春', '跃浪化龙'],
+        names: ['莲池引潮', '千山归燕', '云月凝霜', '竹节引雷', '白鹿回春', '跃浪化龙'],
+        samples: [
+            [0, 6, 11],
+            [1, 8, 10],
+            [5, 7, 10],
+            [0, 1, 2],
+            [0, 5, 9]
+        ],
         colors: ['#38e7ff', '#84ffc5', '#76cfff', '#baa2ff', '#ff729d', '#39ffc4'],
         dark: '#022e37',
         title: '云海天尊'
@@ -56,6 +72,14 @@ export const skills = {
         encore: 1.86,
         awakening: '满园丰收',
         legend: [4, 6, 8],
+        secret: { kinds: [2, 6, 9], name: '莓果连珠', bonus: '多弹一处堆顶' },
+        samples: [
+            [0, 1, 4],
+            [1, 6, 9],
+            [3, 8, 11],
+            [2, 4, 6],
+            [3, 4, 8]
+        ],
         names: ['果汁飞溅', '鲜果连弹', '果香流霞', '果肉旋涡', '鲜果冰沙', '缤纷果宴'],
         colors: ['#ffbe25', '#00f8cf', '#39ddff', '#bb79ff', '#ffaa25', '#ff3959'],
         dark: '#401331',
@@ -74,9 +98,17 @@ export const skills = {
         duration: harvestTiming,
         encore: 1.86,
         awakening: '全速运转',
-        legend: [0, 4, 7],
-        names: ['齿轮咬合', '线圈闪燃', '电流过载', '发电机组', '马达增压', '满载共振'],
-        colors: ['#ffae23', '#ff4a31', '#03ddff', '#fc882f', '#ffc950', '#0ce9ff'],
+        legend: [0, 1, 10],
+        secret: { kinds: [2, 7, 11], name: '磁暴回旋', bonus: '最多回收两件' },
+        samples: [
+            [0, 3, 9],
+            [1, 4, 6],
+            [7, 8, 10],
+            [0, 1, 5],
+            [0, 2, 10]
+        ],
+        names: ['齿轮咬合', '活塞探照', '蒸汽破锁', '擒纵停摆', '磁力回收', '蒸汽引擎'],
+        colors: ['#ffae23', '#ff7028', '#03ddff', '#fc882f', '#ffc950', '#ffbe51'],
         dark: '#0c1740',
         title: '首席机械师'
     }

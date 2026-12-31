@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { assertDecay } from './utils/soundDecay.js';
+import { createShatter } from '../src/games/slice/render/shatter.js';
 import { createJadeAudio } from '../src/games/slice/utils/jadeAudio.js';
 
 function listen() {
@@ -19,7 +20,7 @@ function listen() {
     return { audio, events };
 }
 
-test('灯市连消按动画时间依次触发八种年货各自的声响，停帧不重复', () => {
+test('灯市连消按动画时间依次触发九种年货各自的声响，停帧不重复', () => {
     const { audio, events } = listen();
     for (const [kind, expected] of [
         [0, ['tapBlossom', 'tapBlossom']],
@@ -27,6 +28,7 @@ test('灯市连消按动画时间依次触发八种年货各自的声响，停�
         [3, ['tapMoon', 'tapBlossom', 'tapMoon']],
         [4, ['springCrack', 'springCrack']],
         [5, ['tapBamboo', 'tapBamboo', 'tapBlossom']],
+        [6, ['springJiaozi']],
         [7, ['lanternLand', 'springGold', 'tapMoon']],
         [9, ['brush', 'tapBlossom']],
         [10, ['lanternSky']]
@@ -49,6 +51,28 @@ test('灯市连消按动画时间依次触发八种年货各自的声响，停�
     }
 });
 
+test('烟花筒轻点只点引线，试放和实战消除才发射，其他年货仍能直接预览', () => {
+    const fx = createShatter('lantern');
+    const { audio, events } = listen();
+    for (const type of ['listen', 'select']) {
+        const event = fx.emit(type, 120, 360, 10);
+        assert.equal(event.motif, false);
+        assert.equal(typeof event.tap, 'function');
+        audio.play(type === 'listen' ? 'pop' : 'select', 0, 10);
+        audio.advance(1);
+        assert.equal(events[0].path, 'assets/springFire.wav');
+        assert.ok(!events.some(({ path }) => /lantern(Rocket|Sky)/.test(path)));
+        events.length = 0;
+    }
+    for (const type of ['hit', 'slam']) {
+        const event = fx.emit(type, 120, 360, 10);
+        assert.ok(event.motif);
+        assert.equal(event.tap, undefined);
+    }
+    assert.ok(fx.emit('listen', 120, 360, 4).motif);
+    assert.ok(createShatter('workshop').emit('listen', 120, 360, 10).motif);
+});
+
 test('烟花升空后才炸响，停止、切换主题、改试其他年货都会撤销未响的尾声', () => {
     const { audio, events } = listen();
     audio.play('hit', 1, 10);
@@ -61,7 +85,7 @@ test('烟花升空后才炸响，停止、切换主题、改试其他年货都�
     for (const cancel of [
         () => audio.stop(),
         () => audio.play('select', 0, 8),
-        () => audio.play('hit', 1, 6),
+        () => audio.play('hit', 1, 1),
         () => audio.setTheme('orchard')
     ]) {
         audio.play('hit', 1, 10);
@@ -202,6 +226,11 @@ test('同一簇烟花只响一次，紧接技能的烟花让出音量，暂停�
     t.mock.method(Date, 'now', () => now);
     const { audio, events } = listen();
     audio.play('lanternRise', 3, 2);
+    assert.deepEqual(
+        events.map((e) => e.path),
+        ['assets/wickRun.wav']
+    );
+    audio.play('rocket', 2);
     const opening = events.length;
     assert.equal(events.filter((e) => e.path === 'assets/lanternRocket.wav').length, 1);
     audio.play('rocket', 2);

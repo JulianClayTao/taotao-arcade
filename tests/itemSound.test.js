@@ -148,6 +148,83 @@ for (const [theme, { name, items }] of Object.entries(themes)) {
     });
 }
 
+test('蓝莓两次落地、拨杆卡位、发条上劲和叶轮起转各自跟随动作，跨帧不漏响', () => {
+    const cases = [
+        [
+            'orchard',
+            9,
+            [
+                [190, 'tapBlueberry'],
+                [340, 'tapBlueberry']
+            ]
+        ],
+        ['workshop', 6, [[180, 'toolLatch']]],
+        [
+            'workshop',
+            8,
+            [
+                [92, 'toolKeys'],
+                [213, 'toolKeys'],
+                [278, 'keyRelease']
+            ]
+        ],
+        ['workshop', 11, [[63, 'fanSpin']]]
+    ];
+    for (const [theme, kind, hits] of cases) {
+        const { play, advance } = listen(theme);
+        play('hit', 1, kind);
+        let elapsed = 0;
+        const sounds = [];
+        for (const [ms, clip] of hits) {
+            assert.deepEqual(advance((ms - elapsed - 1) / 1000), []);
+            const events = advance(0.002);
+            assert.deepEqual(
+                events.map((event) => event.path),
+                ['assets/' + clip + '.wav']
+            );
+            sounds.push(...events);
+            elapsed = ms + 1;
+        }
+        assert.deepEqual(advance(1), []);
+        if (theme === 'orchard') assert.ok(sounds[1].volume < sounds[0].volume);
+        play('slam', 3, kind);
+        assert.deepEqual(advance(0.56), sounds);
+    }
+});
+
+test('果园和工坊新加入的碎裂、转动、排气和接通声均有自然衰减', () => {
+    for (const clip of [
+        'bananaSlice',
+        'fruitShell',
+        'kiwiSeeds',
+        'toolLatch',
+        'winding',
+        'keyRelease',
+        'boilerSteam',
+        'fanSpin',
+        'coilArc'
+    ])
+        assertDecay('assets/' + clip + '.wav', 0.1, 0.075);
+});
+
+test('祥云轻触和入槽压低硬碰声，消除只续一层自然收尾的风声', () => {
+    const cloud = themes.jade.items.indexOf('祥云');
+    const bamboo = themes.jade.items.indexOf('竹子');
+    const { play, advance, stop } = listen('jade');
+    for (const cue of ['press', 'select', 'land', 'hit', 'slam']) {
+        stop();
+        const normal = play(cue, 0, bamboo).at(-1);
+        stop();
+        const soft = play(cue, 0, cloud).at(-1);
+        assert.equal(soft.path, normal.path);
+        assert.ok(soft.volume < normal.volume * 0.3, cue);
+    }
+    const [air] = advance(0.1);
+    assert.equal(air.path, 'assets/cloudAir.wav');
+    assertDecay(air.path, 0.1, 0.075);
+    assert.deepEqual(advance(0.6), []);
+});
+
 test('金羊灯快速三连仍有完整的敲击反馈，第二、三下不会变成微弱的轻触', (t) => {
     let now = 0;
     t.mock.method(Date, 'now', () => now);

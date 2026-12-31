@@ -2,7 +2,6 @@ import { band, alloy } from './vessel.js';
 import { drawProduce } from './fruitBook.js';
 import { glint } from './motifBurst.js';
 import { blastPalettes } from './themeBurst.js';
-import { skills } from '../config/skills.js';
 import { box, line, oval, finish, gradient } from '../../../utils/canvas.js';
 
 const tau = 2 * Math.PI;
@@ -10,14 +9,13 @@ const ivory = '#fffcdc';
 const dark = '#0a1e39';
 const cyan = '#b5faff';
 const featured = {
-    orchard: [0, 1, 2, 0, 2, 1],
-    workshop: [0, 1, 2, 1, 0, 1]
+    orchard: [4, 6, 8, 4, 8, 6],
+    workshop: [0, 1, 10, 5, 2, 1]
 };
 
 // 优先突出配方里与技能呼应的材料，普通组合里没有它时只使用实际消除的三种。
 function ingredients(theme, skill) {
-    const { legend } = skills[theme];
-    const target = legend[featured[theme][skill.form]];
+    const target = featured[theme][skill.form];
     const order = skill.kinds.slice();
     const offset = order.indexOf(target);
     if (offset > 0) order.unshift(...order.splice(offset, 1));

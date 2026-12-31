@@ -4,6 +4,7 @@ import { tau, clamp, smooth } from './jadeCast.js';
 import { drawProduce } from './fruitBook.js';
 import { glint } from './motifBurst.js';
 import { gear } from './deviceEmblem.js';
+import { steam } from './workshopBurst.js';
 import { box, line, oval, finish, gradient } from '../../../utils/canvas.js';
 
 const white = '#f3ffff';
@@ -31,7 +32,7 @@ function lit(ctx, tint, width) {
     finish(ctx, null, white, width * 0.36);
 }
 
-// 桌面四角的螺钉接入母线。冲程前逐格充能，落锤后电流反向涌回桌角。
+// 桌面四角的螺钉接入母线。冲程前逐格充能，泄压后电流反向涌回桌角。
 export function workshopSky(ctx, frame, layout, art) {
     const { fade, t, age, color, flash, awakened } = frame;
     if (!fade) return;
@@ -144,16 +145,8 @@ function contacts(ctx, frame, layout, art) {
             band(ctx, center, cy, ry - 12, ry - 12, a - 0.12, a + 0.12, tint, 4 * light);
             finish(ctx, null, white, 1.5 * light);
         }
-        if (form === 2 && i % 4 === 1 && t < 0.53) {
-            arc(
-                ctx,
-                { x, y },
-                core,
-                smooth((t - 0.09) * 2.4),
-                color,
-                i + Math.floor(age * 20),
-                2.2
-            );
+        if (form === 2 && i % 4 === 1 && t < 0.74) {
+            steam(ctx, x, y, a + Math.PI / 2, age * 1.7, charge * 0.78);
         }
         if (!kernel || !charge || i % spacing || t > 0.68) continue;
         const origin = t < 0.52 ? { x, y } : core;
@@ -234,11 +227,23 @@ function coil(ctx, x, y, tilt, phase, tint, stroke) {
     ctx.restore();
 }
 
-function scan(ctx, frame, targets) {
+function scan(ctx, frame, targets, art) {
     const { x, y, age, t, color } = frame;
-    const height = smooth(t * 6) * (y > 155 ? -63 : 61);
+    const height = smooth(t * 6) * (y > 155 ? -1 : 1) * (66 + 12 * Math.cos(t * tau * 3));
     const source = y + height;
     const sweep = Math.sin(age * 11);
+    ctx.save();
+    ctx.translate(x, y + height * 0.32);
+    ctx.rotate(-0.65);
+    const kinds = frame.skill.kinds;
+    const sensor = [1, 4, 6].find((k) => kinds.includes(k)) ?? kinds[0];
+    drawProduce(ctx, art.produce, sensor, 0, 0, 79);
+    ctx.restore();
+    if (sensor === 1) {
+        for (const side of sides)
+            steam(ctx, x + side * 18, y + height * 0.57, side * 1.34, age * 2, 0.72);
+    }
+    glow(ctx, x, source, 38 + 12 * sweep, '#ffe65b', 0.65);
     coil(ctx, x, source, Math.PI * 0.5, age * 14, color, 0);
     for (const [i, p] of targets.entries()) {
         const r = 25 + 6 * Math.sin(t * Math.PI);
@@ -286,49 +291,73 @@ function discharge(ctx, frame, targets) {
     }
 }
 
-function overdrive(ctx, frame, targets, art) {
-    const { x, y, t, age, color, skill } = frame;
-    const gather = smooth(t / 0.44);
-    const burst = smooth((t - 0.52) / 0.24);
-    glow(ctx, x, y, 57 + 36 * gather, color, 1 - burst);
+function shackle(ctx, p, scale, open) {
     ctx.save();
-    ctx.translate(x, y);
-    const size = 0.52 + 0.36 * gather - burst * 0.58;
-    ctx.scale(size, size);
-    const copper = alloy(ctx, 21, 'bronze');
-    const steel = alloy(ctx, 15, 'steel');
-    oval(ctx, 0, 25, 31, 12, steel, dark, 2);
-    box(ctx, -9, -24, 18, 49, 3, dark, steel, 1.5);
-    for (let i = 0; i < 7; i++) {
-        const py = 19 - i * 6;
-        const phase = age * 21 - i * 1.3;
-        const r = 16 + 5 * Math.cos(phase);
-        oval(ctx, 0, py, r, 6, null, copper, 4.8, -0.13);
-        if (Math.sin(phase) > 0) band(ctx, 0, py, r, 5, 0, Math.PI, cyan, 2);
-    }
-    oval(ctx, 0, -25, 22, 10, steel, dark, 2);
-    glow(ctx, 0, -29, 39, cyan);
-    glint(ctx, 0, -29, 23, 15 + 11 * Math.sin(age * 25), white);
+    ctx.translate(p.x, p.y);
+    ctx.scale(scale, scale);
+    ctx.save();
+    ctx.translate(10, -17 * open);
+    ctx.rotate(open * 0.62);
+    ctx.beginPath();
+    ctx.moveTo(-20, 0);
+    ctx.lineTo(-20, -12);
+    ctx.arc(-10, -12, 10, Math.PI, tau);
+    ctx.lineTo(0, 0);
+    finish(ctx, null, dark, 8);
+    finish(ctx, null, alloy(ctx, 12, 'steel'), 5);
     ctx.restore();
-    for (let i = 0; i < 3; i++) {
-        const a = (i * tau) / 3 + age * 3.5;
-        const radius = 55 + 95 * (1 - gather) + burst * 61;
-        ctx.save();
-        ctx.translate(x + radius * Math.cos(a), y + radius * Math.sin(a));
-        ctx.rotate(a);
-        ctx.globalAlpha *= 1 - burst;
-        arc(ctx, { x: 0, y: 0 }, { x: -radius, y: 0 }, gather, color, i + Math.floor(age * 20));
-        ctx.rotate(1.28);
-        drawProduce(ctx, art.produce, skill.kinds[i], 0, 0, 48);
-        ctx.restore();
+    box(ctx, -17, -5, 34, 26, 5, alloy(ctx, 20, 'bronze'), dark, 2);
+    box(ctx, -14, -3, 28, 21, 3, '#2e1c09a0', hot, 1.4);
+    oval(ctx, 0, 5, 4, 4, white);
+    line(ctx, [0, 7, 0, 13], white, 3);
+    ctx.restore();
+}
+
+function pressure(ctx, frame, targets, art) {
+    const { x, y, t, age, color } = frame;
+    const fill = smooth(t / 0.5);
+    const open = smooth((t - 0.5) / 0.1);
+    const fade = 1 - smooth((t - 0.57) / 0.26);
+    const boilerY = y - 37 * fill;
+    for (const [i, p] of targets.entries()) {
+        const q = smooth((t - 0.36 - i * 0.033) / 0.16);
+        const lift = clamp((t - 0.52 - i * 0.033) * 4.6);
+        const dx = p.x - x,
+            dy = p.y - boilerY;
+        const end = { x: x + dx * q, y: boilerY + dy * q };
+        if (q > 0 && lift < 1) {
+            ctx.save();
+            ctx.globalAlpha *= 1 - lift;
+            const pipe = [x, boilerY, end.x, end.y];
+            line(ctx, pipe, '#50c7ff83', 8);
+            line(ctx, pipe, white, 2);
+            steam(ctx, end.x, end.y, Math.atan2(dy, dx) + Math.PI / 2, age * 3 + i, q * 0.65);
+            ctx.restore();
+        }
+        if (lift < 1)
+            shackle(
+                ctx,
+                { x: p.x, y: p.y - lift * 31 },
+                0.72 * fill * (1 - lift * lift),
+                smooth(lift * 3)
+            );
+        sparks(ctx, p, lift, 42, hot, 12);
     }
-    discharge(ctx, frame, targets);
+    glow(ctx, x, boilerY, 65 + frame.flash * 62, color, fade * 0.73);
+    for (const side of sides) {
+        steam(ctx, x + side * 19, boilerY - 14, side * (0.85 + open), age * 2.5, fill * fade);
+    }
+    const shake = Math.sin(age * 80) * fill * (1 - open) * 2.1;
+    drawProduce(ctx, art.produce, 10, x + shake, boilerY, 94 * fade + 1);
+    const gauge = { x: x + shake, y: boilerY - 10 };
+    band(ctx, gauge.x, gauge.y, 49, 49, Math.PI * 0.77, Math.PI * (0.77 + 1.46 * fill), hot, 4);
+    if (fade > 0) shackle(ctx, { x, y: y + 15 - 7 * open }, 1.32 * fade, open);
 }
 
 // 机械秒表在撞击帧咬死棘爪，剩余电量送进计时器；首关无倒计时，电量转向破封。
 function escapement(ctx, frame, layout, targets) {
     const { x, y, t, age, power, color } = frame;
-    const phase = Math.min(1, t / 0.52) * tau * 2;
+    const phase = (1 - (1 - clamp(t / 0.52)) ** 1.64) * tau * 2;
     const size = 0.56 + 0.44 * smooth(t * 4) - 0.53 * smooth((t - 0.6) * 4);
     const clock = { x: center, y: (layout.cy - layout.ry + 46) * 0.5 };
     if (power.seconds && t > 0.52) {
@@ -357,46 +386,66 @@ function escapement(ctx, frame, layout, targets) {
     ctx.restore();
 }
 
-function winch(ctx, frame, targets) {
-    const { x, y, age, t, color } = frame;
-    const q = smooth((t - 0.1) / 0.42);
-    for (const p of targets) {
-        const dx = p.x - x,
-            dy = p.y - y;
-        const reach = Math.hypot(dx, dy) * q;
+function magnet(ctx, frame, targets, art) {
+    const { x, y, t, age, skill } = frame;
+    const reach = smooth((t - 0.11) / 0.41);
+    const pulse = smooth((t - 0.44) * 10);
+    const hub = { x, y: y - 24 * reach };
+    for (const [i, p] of targets.entries()) {
+        const d = Math.hypot(p.x - hub.x, p.y - hub.y) * reach;
         ctx.save();
-        ctx.translate(x, y);
-        ctx.rotate(Math.atan2(dy, dx));
+        ctx.translate(hub.x, hub.y);
+        ctx.rotate(Math.atan2(p.y - hub.y, p.x - hub.x));
+        // 磁力线先从双极闭合，再沿原轨迹吸回，始终锚定被退回的那一件。
         for (const side of sides) {
-            const v = side * 8;
-            line(ctx, [0, v, reach - 31, v], dark, 6);
-            finish(ctx, null, '#9aadc3', 3.6);
-            const phase = (age * 122 * (t < 0.52 ? 1 : -1)) % 13;
-            for (let n = 13 + phase; n < reach - 33; n += 13)
-                line(ctx, [n, v - 2, n, v + 2], color, 2.2);
+            const tint = side === 1 ? '#ff5c39' : cyan;
+            const k = side * (17 + Math.min(44, d * 0.19)) * (1 - 0.39 * pulse);
+            ctx.beginPath();
+            ctx.moveTo(0, side * 11);
+            ctx.quadraticCurveTo(d * 0.53, k * 2, d, 0);
+            finish(ctx, null, tint + '55', 7);
+            finish(ctx, null, tint, 2);
+            for (let j = 0; j < 6; j++) {
+                const phase = (age * 1.48 + j / 6) % 1;
+                const u = t < 0.52 ? phase : 1 - phase;
+                const v = side * 11 * (1 - u) ** 2 + 4 * k * u * (1 - u);
+                oval(ctx, d * u, v, 3.5, 1.4, white, tint, 1);
+            }
         }
-        ctx.translate(reach, 0);
-        const grip = clamp((t - 0.4) * 8);
-        for (const side of sides) {
-            ctx.save();
-            ctx.scale(1, side);
-            ctx.rotate(-0.23 * (1 - grip));
-            line(ctx, [-30, 0, -22, 24, 4, 27, 15, 21], dark, 10);
-            finish(ctx, null, alloy(ctx, 24, 'steel'), 7);
-            finish(ctx, null, color, 1.3);
-            ctx.restore();
-        }
-        if (q > 0.95) oval(ctx, 0, 0, 23, 23, null, color, 2);
         ctx.restore();
+        if (pulse) {
+            const angle = age * 7 + i * Math.PI;
+            band(ctx, p.x, p.y, 26, 26, angle, angle + Math.PI * pulse, cyan, 3);
+            band(
+                ctx,
+                p.x,
+                p.y,
+                26,
+                26,
+                angle + Math.PI,
+                angle + Math.PI * (1 + pulse),
+                '#ff6738',
+                3
+            );
+        }
     }
     ctx.save();
-    ctx.translate(x, y);
-    for (const side of sides) coil(ctx, side * 29, 0, side * 0.4, age * 20 + side, color, 8);
-    flywheel(ctx, 29, age * 7, color);
+    ctx.translate(hub.x, hub.y);
+    if (skill.secret) {
+        ctx.rotate(-age * 6);
+        drawProduce(ctx, art.produce, 11, 0, 0, 138 * reach);
+        for (const side of sides) {
+            arc(ctx, { x: 0, y: 0 }, { x: side * 81, y: 0 }, reach, cyan, Math.floor(age * 17), 3);
+            drawProduce(ctx, art.produce, 7, side * 78 * reach, 0, 0.01 + 43 * reach);
+        }
+        ctx.rotate(age * 6);
+    }
+    glow(ctx, 0, 0, 64 + frame.flash * 37, cyan, 0.51);
+    ctx.rotate(0.53 + 0.13 * Math.sin(age * 8));
+    drawProduce(ctx, art.produce, 2, 0, 0, 56 + reach * 31 + frame.flash * 18);
     ctx.restore();
 }
 
-// 三连爆再次启动时，金色叶片从盘心张开；放电后翻转收束，让连消的落点重新露出来。
 function iris(ctx, frame, layout) {
     const { t, age } = frame;
     const rise = smooth(t * 3.8);
@@ -441,8 +490,51 @@ function iris(ctx, frame, layout) {
     }
 }
 
-function turbine(ctx, frame, layout, art) {
-    const { x, y, age, t, color, awakened, skill } = frame;
+// 飞轮偏心销带动连杆。活塞沿水平导轨滑动，在冲程末端从锅炉和缸体排汽。
+function engine(ctx, art, angle, assemble, age) {
+    const gap = 96 * (1 - assemble);
+    const px = 39 + gap + 22 * Math.cos(angle);
+    const py = 34 + 22 * Math.sin(angle);
+    const rod = 76;
+    const pistonX = px - Math.sqrt(rod * rod - (py - 34) ** 2) - gap * 2;
+    const top = -29 - gap;
+    for (const side of sides) {
+        const path = [side * 33, top, side * 69, top, side * 69, 32];
+        line(ctx, path, dark, 15);
+        line(ctx, path, alloy(ctx, 32, 'bronze'), 10);
+        line(ctx, path, hot, 2);
+        steam(
+            ctx,
+            side * 69,
+            14,
+            side * 1.34,
+            age * 2.5,
+            assemble * Math.max(0, Math.cos(angle * 2))
+        );
+    }
+    steam(ctx, -11, top - 37, 0.21, age * 2.15, assemble);
+    drawProduce(ctx, art.produce, 10, 0, top, 109);
+    gear(ctx, 39 + gap, 34, 46, 13, 'bronze', angle);
+    ctx.save();
+    ctx.translate(39 + gap, 34);
+    ctx.rotate(angle);
+    drawProduce(ctx, art.produce, 0, 0, 0, 63);
+    ctx.restore();
+    for (const side of sides)
+        box(ctx, -93, 34 + side * 26, 78, 6, 2, alloy(ctx, 24, 'steel'), dark, 2);
+    const link = [px, py, pistonX, 34];
+    line(ctx, link, dark, 14);
+    line(ctx, link, alloy(ctx, 34, 'steel'), 9);
+    oval(ctx, px, py, 8, 8, hot, dark, 3);
+    ctx.save();
+    ctx.translate(pistonX - 15, 34);
+    ctx.rotate(-2.25);
+    drawProduce(ctx, art.produce, 1, 0, 0, 67);
+    ctx.restore();
+}
+
+function steamEngine(ctx, frame, layout, art) {
+    const { x, y, age, t, color, awakened } = frame;
     const assemble = smooth(t * 2.65);
     const depart = smooth((t - 0.52) * 3.4);
     const phase = age * 2.7 + t * t * 9;
@@ -454,28 +546,16 @@ function turbine(ctx, frame, layout, art) {
     ctx.save();
     ctx.translate(px, py);
     ctx.scale(size, size);
-    for (let i = 0; i < 3; i++) {
-        const angle = phase * 0.45 + (i * tau) / 3;
-        const radius = 81 + (1 - assemble) * 115;
-        const tint = i === 1 ? hot : color;
-        ctx.save();
-        ctx.rotate(angle);
-        coil(ctx, radius, 0, -tau / 4, age * 17 + i * 2, tint, 9);
-        ctx.translate(radius, 0);
-        flywheel(ctx, 29, -phase * 1.5, tint, true);
-        ctx.rotate(-angle);
-        drawProduce(ctx, art.produce, skill.kinds[i], 0, 0, 36);
-        ctx.restore();
-    }
-    flywheel(ctx, 50, phase, awakened ? hot : color);
+    oval(ctx, 0, 0, 114, 104, '#051326a8', hot, 2);
+    engine(ctx, art, phase * 1.7, assemble, age);
     for (let i = 0; i < 9; i++) {
         const a = phase + (tau * i) / 9;
         const r = 103 + 16 * Math.sin(age * 10 + i);
         band(ctx, 0, 0, r, r, a, a + 0.55, i % 2 ? hot : color, 5);
         finish(ctx, null, white, 1.6);
     }
-    glow(ctx, 0, 0, 63 + assemble * 39, awakened ? hot : color, 0.58 + frame.flash * 0.4);
-    glint(ctx, 0, 0, 20 + assemble * 36, 27 + assemble * 18, white);
+    glow(ctx, 0, 0, 63 + assemble * 39, awakened ? hot : color, 0.13 + frame.flash * 0.5);
+    glint(ctx, 13, -40, 10, 16, white);
     ctx.restore();
     if (t < 0.52) return;
     const travel = clamp((t - 0.52) * 2.75);
@@ -508,12 +588,12 @@ export function workshopMagic(ctx, frame, layout, poses, art) {
     ctx.globalAlpha *= fade;
     contacts(ctx, frame, layout, art);
     if (form === 0) mesh(ctx, frame, targets);
-    if (form === 1) scan(ctx, frame, targets);
-    if (form === 2) overdrive(ctx, frame, targets, art);
+    if (form === 1) scan(ctx, frame, targets, art);
+    if (form === 2) pressure(ctx, frame, targets, art);
     if (form === 3) escapement(ctx, frame, layout, targets);
-    if (form === 4) winch(ctx, frame, targets);
+    if (form === 4) magnet(ctx, frame, targets, art);
     if (form === 5) {
-        turbine(ctx, frame, layout, art);
+        steamEngine(ctx, frame, layout, art);
         const assist = poses.get(power.assist);
         // 真正的第三件在结算后才已知，不在聚能阶段泄露它的位置。
         if (assist && t > 0.52 && !targets.includes(assist)) targets.unshift(assist);

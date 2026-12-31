@@ -1,4 +1,7 @@
-import { box, line, oval, finish, gradient } from '../../../utils/canvas.js';
+import { clamp, smooth } from './jadeCast.js';
+import { drawProduce } from './fruitBook.js';
+import { timing } from '../config/itemTiming.js';
+import { line, oval, finish, gradient } from '../../../utils/canvas.js';
 
 const turn = Math.PI * 2;
 const cream = '#fffad5';
@@ -22,16 +25,16 @@ export const blastPalettes = {
     jade: [
         ['#9b1e16', '#ff573b', '#ffbaa1'],
         ['#154c2c', '#45bf65', '#cbff9f'],
-        ['#143780', '#319be7', '#baf5ff'],
+        ['#11628d', '#34d2fb', '#d9fcff'],
         ['#a64408', '#ffb21a', '#fff7a7'],
         ['#af1a57', '#ff638d', '#ffd3e3'],
         ['#561582', '#ae65dc', '#ffd5ff'],
         ['#006369', '#13cbbb', '#c9fff4'],
-        ['#a42c0c', '#ff7728', '#ffe1aa'],
+        ['#9d5034', '#ffb682', '#fff7df'],
         ['#17202d', '#526788', '#d2e3ff'],
-        ['#bd3861', '#ff8376', '#ffe2d4'],
-        ['#a21809', '#ff5025', '#ffe6b5'],
-        ['#4c116e', '#ba6fff', '#ffe1ff']
+        ['#a46511', '#ffca52', '#fffcf1'],
+        ['#7633b5', '#c98cfa', '#fff4ed'],
+        ['#327810', '#a1dc3a', '#fff0ae']
     ],
     orchard: [
         ['#9b1910', '#ff3424', '#ffcec2'],
@@ -49,16 +52,16 @@ export const blastPalettes = {
     ],
     workshop: [
         ['#183481', '#26a4ff', '#a3ebff'],
-        ['#ac6415', '#ffb825', '#fff0b0'],
+        ['#543b22', '#eaa332', '#ecfcff'],
         ['#8d1621', '#ff3843', '#ffceb5'],
         ['#4b5f73', '#afc9e0', '#ffffff'],
         ['#a6630f', '#ffba27', '#fff4a6'],
         ['#7b2b12', '#ff7724', '#fff3d9'],
-        ['#0e626d', '#13ead6', '#cafffc'],
-        ['#176d4c', '#72ef55', '#d8ff9a'],
+        ['#99200c', '#ff5036', '#ffffa2'],
+        ['#893512', '#ff9241', '#acfcff'],
         ['#905414', '#e9b53a', '#fff2b2'],
         ['#5d279d', '#bd75ff', '#f4dcff'],
-        ['#96381c', '#ff4d28', '#ffe7c8'],
+        ['#132e58', '#549cf1', '#fff2c1'],
         ['#293a87', '#5582ff', '#b2e4ff']
     ]
 };
@@ -173,36 +176,72 @@ function orange(ctx, t, spread, { glaze: [edge, main, light] }) {
     finish(ctx, null, light, 2);
 }
 
-function strawberry(ctx, t, spread, { glaze: [edge, main, light] }) {
-    for (let i = 0; i < 6; i++) {
-        ctx.rotate(turn / 6);
-        const y = -(9 + 39 * spread);
-        ctx.beginPath();
-        ctx.moveTo(0, y + 19);
-        ctx.bezierCurveTo(-42, y - 12, -9, y - 27, 0, y - 13);
-        ctx.bezierCurveTo(9, y - 27, 42, y - 12, 0, y + 19);
-        finish(ctx, gradient(ctx, y - 16, y + 17, main, edge), light, 2);
-        for (const x of [-8, 0, 8]) oval(ctx, x, y - 4, 1.6, 3, cream);
+function strawberry(ctx, t, spread, { age, kind, glaze: [edge, main, light] }, produce) {
+    const squeeze = clamp(age / timing.strawberryPop);
+    const u = clamp((age - timing.strawberryPop) / 0.36);
+    if (u < 0.19) {
+        ctx.save();
+        ctx.globalAlpha *= 1 - u / 0.19;
+        ctx.scale(1 + 0.42 * squeeze, 1 - 0.36 * squeeze);
+        drawProduce(ctx, produce, kind, 0, 0, 82);
+        ctx.restore();
     }
-    kernels(ctx, 18, 95 * spread, t, '#ffd357');
+    if (!u) return;
+    const radius = 20 + 76 * (1 - (1 - u) ** 3);
+    for (let i = 0; i < 11; i++) {
+        const a = (turn * i) / 11 + Math.sin(i * 8) * 0.19;
+        const length = radius * (0.72 + 0.24 * Math.sin(i * 11));
+        const x = Math.cos(a) * length;
+        const y = Math.sin(a) * length + 34 * u * u;
+        const drop = 4 + 2.3 * Math.cos(i * 9) + 2 * (1 - u);
+        line(ctx, [x * (0.56 + 0.37 * u), y * (0.56 + 0.37 * u), x, y], main, drop);
+        oval(ctx, x, y, drop * 1.5, drop, main, edge, 1, a);
+        oval(ctx, x - 2, y - 2, 2, 1.5, light);
+    }
+    kernels(ctx, 15, radius + 9, t, '#ffe28e');
+    const heart = smooth((u - 0.12) / 0.34);
+    if (!heart) return;
+    ctx.translate(0, 10 - 32 * u);
+    ctx.scale(heart, heart);
+    ctx.beginPath();
+    ctx.moveTo(0, 25);
+    ctx.bezierCurveTo(-58, -11, -16, -37, 0, -16);
+    ctx.bezierCurveTo(16, -37, 58, -11, 0, 25);
+    finish(ctx, gradient(ctx, -22, 24, main, edge), light, 2.4);
+    oval(ctx, -12, -12, 6, 3, cream, null, 0, -0.57);
 }
 
-function banana(ctx, t, spread, { glaze: [edge, main, light] }) {
+function banana(ctx, t, spread, { age, glaze: [edge, main, light] }) {
+    const peel = smooth(age / 0.21);
     for (const side of [-1, 1]) {
-        const x = side * spread;
+        ctx.save();
+        ctx.scale(side, 1);
+        ctx.translate(0, 29);
+        ctx.rotate((1 - peel) * -1.32);
         ctx.beginPath();
-        ctx.moveTo(0, 24);
-        ctx.bezierCurveTo(12 * x, -22, 72 * x, -8, 66 * x, 43);
-        ctx.quadraticCurveTo(43 * x, 5, 0, 39);
-        finish(ctx, gradient(ctx, 0, 34, light, main), edge, 2.5);
-        finish(ctx, null, cream, 1);
-    }
-    for (let i = 0; i < 4; i++) {
-        const u = Math.max(0, t - i * 0.095);
-        const x = (i - 1.5) * 41 * u;
-        const y = 10 - 310 * u + 261 * u * u;
-        oval(ctx, x, y, 17, 10, cream, '#f8ae21', 3, x * 0.037);
-        oval(ctx, x, y, 5, 3, '#c9893e');
+        ctx.moveTo(0, 0);
+        ctx.bezierCurveTo(20, -23, 58, -48, 72, 9);
+        ctx.bezierCurveTo(48, -17, 32, 11, 0, 16);
+        finish(ctx, gradient(ctx, -24, 16, light, main), edge, 2);
+        ctx.beginPath();
+        ctx.moveTo(2, 4);
+        ctx.quadraticCurveTo(44, -29, 59, -11);
+        finish(ctx, null, cream, 3);
+        ctx.restore();
+
+        const start = side < 0 ? timing.bananaFirst : timing.bananaNext;
+        const u = (age - start) / 0.36;
+        if (u < 0) continue;
+        ctx.save();
+        ctx.translate(side * (11 + 46 * u), 13 - 273 * u + 223 * u * u);
+        ctx.rotate(side * (u * 3.6 - 0.3));
+        oval(ctx, 0, 6, 20, 15, '#f3b437', edge, 1.5);
+        oval(ctx, 0, 0, 20, 15, gradient(ctx, -14, 15, cream, '#ffdf92'), '#fff8ce', 2);
+        for (let i = 0; i < 3; i++) {
+            ctx.rotate(turn / 3);
+            oval(ctx, 4, 0, 2.4, 1.45, '#b9823f');
+        }
+        ctx.restore();
     }
 }
 
@@ -223,26 +262,71 @@ function cherry(ctx, t, spread, { glaze: [edge, main] }) {
     if (t > 0.31) kernels(ctx, 10, (t - 0.31) * 185, 0, main);
 }
 
-function pineapple(ctx, t, spread, { glaze: [edge, main, light] }) {
+function pineapple(ctx, t, spread, { age, kind, glaze: [edge, main] }, produce) {
+    const u = clamp((age - timing.shellSplit) / 0.44);
+    if (u < 0.14) {
+        ctx.save();
+        ctx.globalAlpha *= 1 - u / 0.14;
+        ctx.rotate(0.08 * Math.sin(age * 121));
+        drawProduce(ctx, produce, kind, 0, -6, 101);
+        ctx.restore();
+    }
+    if (!u) return;
+    const split = 1 - (1 - u) ** 3;
+    ctx.save();
+    ctx.translate(-27 * u, -14 - 137 * u + 120 * u * u);
+    ctx.rotate(-1.4 * u);
     for (let i = -2; i <= 2; i++) {
         ctx.save();
-        ctx.translate(0, -55 * spread);
-        ctx.rotate(i * 0.48);
-        oval(ctx, 0, -21, 6, 25, gradient(ctx, -42, 0, '#c0f834', '#12732c'), cream, 1.2);
+        ctx.rotate(i * 0.43);
+        ctx.beginPath();
+        ctx.moveTo(0, 5);
+        ctx.quadraticCurveTo(-15, -17, 2, -42 + Math.abs(i) * 5);
+        ctx.quadraticCurveTo(9, -10, 0, 5);
+        finish(ctx, gradient(ctx, -42, 0, '#d5fd46', '#196333'), '#488329', 1.4);
+        line(ctx, [0, 0, -2, -21], '#aad83c', 1.6);
+        ctx.restore();
+    }
+    ctx.restore();
+
+    // 外圈带叶眼的菱形果皮先裂开，浅色的果肉慢半拍才抛出。
+    for (let i = 0; i < 8; i++) {
+        const a = ((i + 0.5) * turn) / 8;
+        const x = Math.cos(a) * (19 + 68 * split);
+        const y = Math.sin(a) * (17 + 46 * split) - 78 * u + 145 * u * u;
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(0.4 * a + Math.sin(i * 7) * 5 * u);
+        ctx.beginPath();
+        ctx.moveTo(-12, 0);
+        ctx.lineTo(-2, -17);
+        ctx.lineTo(13, -2);
+        ctx.lineTo(1, 15);
+        ctx.closePath();
+        finish(ctx, gradient(ctx, -13, 12, '#ffcb41', '#ab5e13'), '#6d5717', 2);
+        line(ctx, [-9, 0, -2, -13, 9, -2], '#fff186', 2.5);
+        line(ctx, [-5, -1, 0, 5, 6, -3], '#65722e', 4);
+        oval(ctx, 0, -1, 3, 2, '#754018');
         ctx.restore();
     }
     for (let i = -2; i <= 2; i++) {
-        for (let j = -1; j <= 1; j++) {
-            ctx.save();
-            ctx.translate(
-                i * (13 + 23 * spread),
-                (j + (i % 2) * 0.5) * (25 + 16 * spread) + t * t * 48
-            );
-            ctx.rotate(Math.PI / 4 + i * t);
-            box(ctx, -9, -9, 18, 18, 3, gradient(ctx, -9, 9, light, main), edge, 1.8);
-            line(ctx, [-5, 3, -5, -5, 4, -5], cream, 2);
-            ctx.restore();
-        }
+        const v = (u - 0.065 - 0.042 * Math.abs(i)) * 1.17;
+        if (v <= 0) continue;
+        ctx.save();
+        const lift = 203 - 34 * Math.abs(i) + Math.sin(i * 13.8) * 63;
+        ctx.translate(i * (10 + 31 * v), 14 - lift * v + 249 * v * v);
+        ctx.rotate(i * v * 2 + 0.27 + Math.sin(4 * i));
+        const w = 14 + Math.sin(i * 4) * 3;
+        ctx.beginPath();
+        ctx.moveTo(-w, 5);
+        ctx.lineTo(3, -16);
+        ctx.lineTo(w, 6);
+        ctx.quadraticCurveTo(2, 17, -w, 5);
+        ctx.closePath();
+        finish(ctx, gradient(ctx, -12, 13, '#fff6a0', main), edge, 1.2);
+        line(ctx, [-w + 4, 4, 3, -11, 0, 6], cream, 2.5);
+        line(ctx, [6, -6, w - 4, 5], '#ffaa16', 2.1);
+        ctx.restore();
     }
 }
 
@@ -266,49 +350,77 @@ function peach(ctx, t, spread, { glaze: [edge, main, light] }) {
     for (const x of [-4, 1, 6]) line(ctx, [x - 1, -10, x + 1, 1, x - 2, 10], '#ffa657', 2);
 }
 
-function blueberry(ctx, t, spread, { glaze: [edge, main, light] }) {
-    for (let i = -2; i <= 2; i++) {
-        const u = t - Math.abs(i) * 0.12;
-        if (u <= 0) continue;
-        const x = i * 34 * spread;
-        const bounce = Math.abs(Math.sin(7.5 * u));
-        const y = 24 - 73 * bounce;
-        oval(ctx, x, 40, 10 + 16 * (1 - bounce), 6, null, light, 3);
-        oval(ctx, x, y, 16, 12 + 5 * bounce, gradient(ctx, y - 13, y + 17, main, edge), light, 1.3);
-        oval(ctx, x - 6, y - 3, 4, 2, '#fff');
-        oval(ctx, x + 3, y - 7, 5, 3, edge, light, 1.4);
+function blueberry(ctx, t, spread, { age, glaze: [edge, main, light] }) {
+    const { berryFirst, berryNext } = timing;
+    // 两段抛物线落在同一条线上。落地压扁，回弹时再拉长。
+    const first = age < berryFirst;
+    const u = first ? age / berryFirst : clamp((age - berryFirst) / (berryNext - berryFirst));
+    const height = 4 * u * (1 - u) * (first ? 67 : 35);
+    const since = age - (age < berryNext ? berryFirst : berryNext);
+    const squash = Math.max(
+        0,
+        1 - Math.min(Math.abs(age - berryFirst), Math.abs(age - berryNext)) / 0.042
+    );
+    for (let i = -1; i <= 1; i++) {
+        const x = i * 52 * spread;
+        const r = i === 0 ? 24 : 17;
+        const y = 39 - height * (i === 0 ? 1 : 0.81) - r + 6 * squash;
+        oval(ctx, x, 39, r * 0.85 - height * 0.1, 5, '#34216e55');
+        if (since >= 0 && since < 0.115) {
+            const ring = since / 0.115;
+            oval(ctx, x, 39, r + 16 * ring, 5 + 6 * ring, null, light, 3.6 * (1 - ring));
+        }
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.scale(1 + 0.29 * squash, 1 - 0.32 * squash);
+        oval(ctx, 0, 0, r, r, gradient(ctx, -r, r, main, edge), light, 1.4);
+        oval(ctx, -r * 0.41, -r * 0.29, 4, 2.5, '#ffffffbd', null, 0, -0.55);
+        ctx.translate(0.28 * r, -0.47 * r);
+        ctx.rotate(t * (2.6 + i));
+        for (let j = 0; j < 5; j++) {
+            ctx.rotate(turn / 5);
+            oval(ctx, 0.18 * r, 0, 0.21 * r, 0.095 * r, edge);
+        }
+        oval(ctx, 0, 0, 3, 3, '#271548');
+        ctx.restore();
     }
 }
 
-function kiwi(ctx, t, spread, { glaze: [edge, main, light] }) {
-    ctx.rotate(-7 * t);
+function kiwi(ctx, t, spread, { age, glaze: [edge, main, light] }) {
+    const cut = clamp(age / timing.seedScatter);
+    const seeds = clamp((age - timing.seedScatter) / 0.32);
     const r = 23 + 22 * spread;
-    oval(ctx, 0, 0, r, r, gradient(ctx, -r, r, light, main), edge, 4);
-    for (let i = 0; i < 18; i++) {
-        ctx.rotate(turn / 18);
-        line(ctx, [0, 0, r - 5, 0], cream, 2);
-        oval(ctx, 22 + ((i % 3) * 36 + 31) * t * t, 0, 3.8, 2, '#312614');
+    ctx.save();
+    ctx.rotate(-cut * 0.5 - seeds * 3);
+    oval(ctx, 0, 0, r, r, gradient(ctx, -r, r, light, main), '#925c28', 4);
+    oval(ctx, 0, 0, r - 3, r - 3, null, edge, 1.8);
+    for (let i = 0; i < 24; i++) {
+        ctx.rotate(turn / 24);
+        line(ctx, [0, 0, r - 7, 0], '#fffee3bc', 1.7);
+        const drift = i % 2 ? 0 : (50 + 19 * Math.sin(i * 5)) * seeds;
+        oval(ctx, 0.56 * r + drift, 0, 3.1, 1.6, '#312614', null, 0, 0.28);
     }
-    oval(ctx, 0, 0, 13, 17, cream);
-    kernels(ctx, 15, 96 * spread, 0, '#223416');
+    oval(ctx, 0, 0, 11, 15, cream);
+    ctx.restore();
+    if (cut < 1) {
+        ctx.rotate(-0.68);
+        const x = 144 * cut - 72;
+        line(ctx, [x - 61, 0, x + 29, 0], '#faffb7a6', 9);
+        line(ctx, [x - 73, 0, x + 34, 0], '#fff', 3);
+    }
 }
 
-function pear(ctx, t, spread, { glaze: [edge, main, light] }) {
-    const fall = Math.min(1, t / 0.47);
-    const y = -52 + 78 * fall * fall;
+function pear(ctx, t, spread, { age, life, kind, glaze: [edge, main, light] }, produce) {
+    const fall = clamp(age / timing.pearDrop);
     if (fall < 1) {
+        const y = -54 + 67 * fall * fall;
+        oval(ctx, 0, 42, 31 - fall * 13, 6, '#59820d4a');
         ctx.translate(0, y);
-        ctx.beginPath();
-        ctx.moveTo(0, -36);
-        ctx.bezierCurveTo(6, -9, 27, -8, 22, 11);
-        ctx.bezierCurveTo(16, 33, -26, 26, -22, 1);
-        ctx.quadraticCurveTo(-19, -8, 0, -36);
-        finish(ctx, gradient(ctx, -20, 22, light, main), edge, 2);
-        oval(ctx, -10, 0, 4, 8, cream, null, 0, 0.45);
-        sprout(ctx, 5, -33);
+        ctx.rotate(0.46 * (fall - 1));
+        drawProduce(ctx, produce, kind, 0, 0, 75);
         return;
     }
-    const splash = (t - 0.47) * 2;
+    const splash = (age - timing.pearDrop) / (life - timing.pearDrop);
     const r = 21 + 63 * splash;
     oval(ctx, 0, 42, r, 12, null, cream, 5);
     oval(ctx, 0, 42, r, 12, null, main, 2);
@@ -317,6 +429,8 @@ function pear(ctx, t, spread, { glaze: [edge, main, light] }) {
         const top = 34 - (230 + 53 * Math.cos(i * 4)) * splash + 240 * splash * splash;
         line(ctx, [x * 0.8, top + 20, x, top], main, 5);
         oval(ctx, x, top - 6, 5, 8, light, edge, 1, x * 0.012);
+        oval(ctx, x - 1, top - 9, 1.5, 2.6, '#fff');
+        oval(ctx, x * 0.82, top - 18, 2.3, 3.6, '#b8f9ff', cream, 1);
     }
 }
 

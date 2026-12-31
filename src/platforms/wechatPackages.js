@@ -1,5 +1,5 @@
 // 一个主题的多张图共用一笔请求。加载超时后允许重试，迟到的回调不能改变新请求。
-export function createPackages(groups) {
+export function createPackages(groups, imagePaths = {}) {
     const owners = new Map();
     const ready = new Set();
     const pending = new Map();
@@ -9,11 +9,12 @@ export function createPackages(groups) {
     }
 
     function resolvePath(path) {
+        if (imagePaths[path]) return imagePaths[path];
         const name = owners.get(path);
         return name ? name + path.slice('assets'.length) : path;
     }
 
-    function load(name) {
+    async function load(name) {
         const current = pending.get(name);
         if (current) return current.promise;
         const request = {};
@@ -45,11 +46,13 @@ export function createPackages(groups) {
             } catch (error) {
                 finish(error || new Error('无法申请分包 ' + name));
             }
-        }).finally(() => {
+        });
+        try {
+            await request.promise;
+        } finally {
             // 同一帧内即使宿主同步失败，也只发起一次请求。
             pending.delete(name);
-        });
-        return request.promise;
+        }
     }
 
     return {

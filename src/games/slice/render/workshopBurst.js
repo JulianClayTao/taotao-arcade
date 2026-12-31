@@ -1,5 +1,6 @@
-import { clamp } from './jadeCast.js';
+import { clamp, smooth } from './jadeCast.js';
 import { drawProduce } from './fruitBook.js';
+import { timing } from '../config/itemTiming.js';
 import { box, line, oval, finish, gradient } from '../../../utils/canvas.js';
 
 const turn = Math.PI * 2;
@@ -59,13 +60,41 @@ function gear(ctx, t, spread, { kind }, produce) {
     part(ctx, produce, kind, 0, 0, 69, angle);
 }
 
-function wrench(ctx, t, spread, { kind }, produce) {
-    const step = clamp(t * 3) + clamp(t * 3 - 1.47);
-    const angle = -0.47 + step * 1.46;
-    sparks(ctx, (t - 0.33) * 2.6);
+// 汽流沿喷口方向扩散。按动画时间计算位置，停帧时不抖动。
+export function steam(ctx, x, y, angle, phase, strength) {
+    if (strength <= 0) return;
+    ctx.save();
+    ctx.translate(x, y);
     ctx.rotate(angle);
-    part(ctx, produce, kind, -28, 27, 103, 0);
-    nut(ctx, 0, 0, 16, 0);
+    ctx.globalAlpha *= strength;
+    for (let i = 0; i < 12; i++) {
+        const u = (phase + i / 12) % 1;
+        const radius = 3 + 15 * u;
+        const dx = Math.sin(i * 13.2 + phase * 2) * u * 21;
+        ctx.save();
+        ctx.globalAlpha *= 1 - u;
+        oval(ctx, dx, -92 * u, radius, radius * 1.19, '#e7faffb8', '#ffffffb0', 1.5);
+        ctx.restore();
+    }
+    ctx.restore();
+}
+
+function piston(ctx, t, spread, { age, kind }, produce) {
+    const { pistonReturn, pistonStrike } = timing;
+    const pull = smooth(age / pistonReturn);
+    const push = smooth((age - pistonReturn) / (pistonStrike - pistonReturn));
+    const ease = smooth((age - pistonStrike) / 0.15);
+    const exhaust = clamp((age - pistonReturn) / 0.18);
+    ctx.rotate(-0.42);
+    for (const side of [-1, 1]) {
+        box(ctx, side * 29 - 4, -37, 8, 77, 2, ink, steel, 2);
+        steam(ctx, side * 29, -26, side * 1.13, exhaust, Math.sin(Math.PI * exhaust) * 0.6);
+    }
+    const y = -16 + 36 * (pull - push) + 12 * ease;
+    part(ctx, produce, kind, 0, y, 78, -0.65);
+    ctx.translate(0, -45);
+    sparks(ctx, age / 0.13, 7);
+    sparks(ctx, (age - pistonStrike) / 0.17, 9);
 }
 
 function magnet(ctx, t, spread, { kind }, produce) {
@@ -93,20 +122,22 @@ function magnet(ctx, t, spread, { kind }, produce) {
     part(ctx, produce, kind, 0, 0, 69, -0.04);
 }
 
-function screw(ctx, t, spread, { kind }, produce) {
-    const u = Math.min(1, t * 2.4);
-    const y = -69 + u * 68;
+function screw(ctx, t, spread, { age, kind }, produce) {
+    const u = smooth(age / timing.boltLock);
+    const y = -58 + u * 56;
+    const thread = u * 3;
     ctx.rotate(0.37);
     ctx.save();
-    ctx.scale(0.88 + 0.12 * Math.sin(u * 31), 1);
-    part(ctx, produce, kind, 0, y, 74, -0.68);
+    ctx.scale(0.93 + 0.07 * Math.cos(thread * turn), 1);
+    part(ctx, produce, kind, 0, y, 78, -0.68);
     ctx.restore();
     for (let i = 0; i < 3; i++) {
-        const level = y + 9 + i * 9;
-        oval(ctx, 0, level, 26, 5, null, steel, 1.6, Math.sin(t * 21) * 0.19);
+        const level = y + 2 + ((thread + i) % 3) * 8;
+        oval(ctx, 0, level, 16, 3.8, null, steel, 1.3, -0.2);
     }
-    sparks(ctx, (t - 0.42) * 2);
-    nut(ctx, 0, 25, 23, -8 * spread);
+    nut(ctx, 0, 25, 23, -thread * 2);
+    ctx.translate(0, 18);
+    sparks(ctx, (age - timing.boltLock) / 0.18, 10);
 }
 
 function bulb(ctx, t, spread, { kind, glaze: [, main, light] }, produce) {
@@ -149,59 +180,103 @@ function gauge(ctx, t) {
     sparks(ctx, (t - 0.39) * 2.6, 9);
 }
 
-function robot(ctx, t, spread, { kind, glaze: [edge, main, light] }, produce) {
-    part(ctx, produce, kind, 0, -10, 68, 0);
-    const y = 118 * spread - 56;
-    const w = 37 + 44 * spread;
-    for (let i = -5; i <= 5; i++) {
-        const x = i * 13;
-        const h = y - 9 - 23 * (1 + Math.cos(i * 43 + t * 15));
-        box(ctx, x - 4, h, 8, 8, 1, main, light, 1);
-    }
-    box(ctx, -w, y - 31, w * 2, 31, 2, gradient(ctx, y - 31, y, '#19ffe200', '#0cfdfc99'));
-    line(ctx, [-w, y, w, y], edge, 7);
-    line(ctx, [-w, y, w, y], light, 3);
-}
-
-function battery(ctx, t, spread, { glaze: [edge, main, light] }) {
-    box(ctx, -10, -41, 20, 9, 2, steel, ink, 2);
-    box(ctx, -23, -33, 46, 70, 6, ink, steel, 3);
-    for (let i = 0; i < 5; i++) {
-        const active = t > i * 0.093;
-        box(ctx, -17, 20 - 12 * i, 34, 9, 2, active ? main : edge, active ? light : edge, 1);
-    }
-    if (t < 0.38) return;
-    for (const side of [-1, 1]) {
-        ctx.scale(-1, 1);
-        ctx.beginPath();
-        ctx.moveTo(18, -19);
-        for (let j = 1; j <= 7; j++) {
-            const phase = Math.floor(20 * t) + side + j * 2.4;
-            ctx.lineTo(18 + j * 11, -16 + j * 3 + Math.sin(phase) * 19);
-        }
-        finish(ctx, null, '#117cff', 9);
-        finish(ctx, null, '#78ebff', 5);
-        finish(ctx, null, '#f8ffff', 2.3);
-    }
-}
-
-function key(ctx, t, spread, { kind, glaze: [edge, main, light] }, produce) {
-    const lift = clamp((t - 0.36) * 5);
-    ctx.save();
-    ctx.translate(-12, -16 - 20 * lift);
-    ctx.rotate(-lift * 0.8);
+function lever(ctx, t, spread, { age }) {
+    const elapsed = age - timing.leverLock;
+    const on = elapsed >= 0;
+    const kick = Math.sin(clamp(elapsed / 0.08) * Math.PI);
+    const tilt = -0.93 + 1.86 * smooth((age - 0.025) / (timing.leverLock - 0.025)) - kick * 0.12;
+    const light = on ? '#72ffab' : '#ff7b42';
     ctx.beginPath();
-    ctx.moveTo(0, 2);
-    ctx.arc(13, -14, 13, Math.PI, turn);
-    ctx.lineTo(26, 2);
-    finish(ctx, null, ink, 12);
-    finish(ctx, null, steel, 7);
+    ctx.arc(0, 15, 65, -2.55, -0.59);
+    finish(ctx, null, ink, 9);
+    finish(ctx, null, light, 3);
+    if (on) {
+        const power = smooth(elapsed / 0.15);
+        for (const side of [-1, 1]) {
+            const x = side * (39 + 47 * power);
+            const circuit = [32 * side, 28, x - 13 * side, 28, x, 15, x, 15 - 34 * power];
+            line(ctx, circuit, '#056748', 6);
+            line(ctx, circuit, light, 2.4);
+            oval(ctx, x, 15 - 34 * power, 4, 4, light, steel, 1);
+        }
+    }
+    box(ctx, -39, 10, 78, 36, 7, gradient(ctx, 10, 46, '#bf9155', '#412d23'), ink, 3);
+    box(ctx, -29, 17, 58, 10, 4, ink, '#ffde93', 2);
+    for (let i = -2; i <= 2; i++) {
+        box(ctx, i * 12 - 4, 32, 8, 8, 2, light, ink, 1);
+    }
+    ctx.translate(0, 20 + kick * 3);
+    ctx.rotate(tilt);
+    line(ctx, [0, 0, 0, -62], ink, 13);
+    line(ctx, [0, 0, 0, -62], '#d79846', 10);
+    line(ctx, [-2, 0, -2, -62], '#fff3b8', 3);
+    ctx.translate(0, -64);
+    if (on) oval(ctx, 0, 0, 23 + kick * 9, 23 + kick * 9, '#4eff9533', light, 2);
+    oval(ctx, 0, 0, 19, 19, gradient(ctx, -17, 19, '#ff7242', '#a2070a'), '#5a1315', 2);
+    oval(ctx, -5, -8, 7, 4, '#ffe9b8');
+}
+
+function induction(ctx, t, spread, { age, kind }, produce) {
+    const charge = smooth(age / timing.coilArc);
+    const pulse = (age - timing.coilArc) / 0.13;
+    ctx.rotate(-0.78);
+    drawProduce(ctx, produce, kind, 0, 0, 83);
+    ctx.save();
+    ctx.globalAlpha *= 1 - smooth(pulse / 1.85);
+    for (let i = -2; i <= 2; i++) {
+        const r = 26 + 25 * (1 - charge) + 4 * Math.cos(i);
+        const y = i * (18 - 9 * charge);
+        oval(ctx, 0, y, r, 9, null, '#fd8719', 4);
+        oval(ctx, 0, y, r, 9, null, steel, 1.5);
+    }
     ctx.restore();
-    box(ctx, -27, -20, 54, 39, 6, gradient(ctx, -20, 19, light, main), edge, 3);
-    oval(ctx, 0, 0, 9, 9, ink);
-    sparks(ctx, (t - 0.38) * 2.2);
-    ctx.rotate(1.9 * lift);
-    part(ctx, produce, kind, 0, 27, 75, 2.61);
+    if (pulse < 0) return;
+    const r = 34 + 69 * smooth(pulse / 2);
+    if (pulse < 2) oval(ctx, 0, 0, r, r * 0.73, null, '#89f9ff', 4 * (1 - pulse / 2));
+    if (pulse >= 1) return;
+    ctx.globalAlpha *= 1 - pulse;
+    for (const side of [-1, 1]) {
+        const arc = [0, -31, 25, -43, 23, -26, 58, -20, 40, 2, 52, 11, 20, 12, 0, 33];
+        ctx.scale(-1, 1);
+        line(ctx, arc, '#117cff', 10);
+        line(ctx, arc, '#78ebff', 6);
+        line(ctx, arc, '#f8ffff', 2.6);
+    }
+}
+
+function key(ctx, t, spread, { age, kind, glaze: [edge, main, light] }, produce) {
+    const { keyFirst, keyNext, keyRelease } = timing;
+    const step =
+        smooth(age / keyFirst) + smooth((age - keyFirst - 0.041) / (keyNext - keyFirst - 0.041));
+    const unwind = clamp((age - keyRelease) / 0.26);
+    const rotation = unwind * unwind * 10;
+    const tension = step * (1 - unwind) * 0.5;
+
+    // 两个小齿轮在上劲时保持静止，松开后由中间的发条反向带动。
+    for (const side of [-1, 1]) {
+        const x = side * 53;
+        const y = side * 28;
+        part(ctx, produce, 0, x, y, 61, 0.28 + rotation * 1.42);
+        oval(ctx, x, y, 5, 5, main, edge, 1.5);
+    }
+    oval(ctx, 0, 0, 37, 37, ink, edge, 6);
+    oval(ctx, 0, 0, 37, 37, null, light, 1.5);
+    ctx.save();
+    ctx.rotate(-rotation);
+    ctx.beginPath();
+    for (let i = 0; i <= 84; i++) {
+        const u = i / 84;
+        const a = turn * (2.4 + 1.65 * tension) * u;
+        const r = 34 - 26 * u;
+        ctx.lineTo(r * Math.cos(a), r * Math.sin(a));
+    }
+    finish(ctx, null, main, 4);
+    finish(ctx, null, light, 1.5);
+    ctx.restore();
+    sparks(ctx, (age - keyFirst) / 0.105, 6);
+    sparks(ctx, (age - keyNext) / 0.12, 7);
+    ctx.rotate(-1.5 + step * 1.22 - rotation);
+    part(ctx, produce, kind, 0, -29, 84, -0.51);
 }
 
 function spring(ctx, t, spread, { glaze: [edge, main, light] }) {
@@ -224,48 +299,60 @@ function spring(ctx, t, spread, { glaze: [edge, main, light] }) {
     }
 }
 
-function hammer(ctx, t, spread, { kind }, produce) {
-    const swing = Math.min(1, t / 0.29);
-    const bounce = Math.sin(Math.PI * clamp((t - 0.29) * 2)) * 0.37;
-    const angle = -1.59 + 1.62 * swing * swing - bounce;
-    box(ctx, -48, 20, 96, 16, 4, gradient(ctx, 20, 36, steel, ink), ink, 2);
-    box(ctx, -29, 36, 58, 13, 2, ink, steel, 1);
-    ctx.save();
-    ctx.translate(34, -36);
-    ctx.rotate(-angle);
-    part(ctx, produce, kind, -17, 21, 91, -2.54);
-    ctx.restore();
-    ctx.translate(-12, 18);
-    sparks(ctx, (t - 0.29) * 1.85, 19);
-    if (t > 0.29) oval(ctx, 0, 0, 120 * (t - 0.29), 10, null, steel, 3);
+function boiler(ctx, t, spread, { age, kind }, produce) {
+    const pressure = smooth(age / timing.valveLeft);
+    const y = 13 - 6 * pressure + 5 * smooth((age - timing.valveLeft) / 0.22);
+    for (const side of [-1, 1]) {
+        const start = side < 0 ? timing.valveLeft : timing.valveRight;
+        const u = clamp((age - start) / 0.31);
+        if (u <= 0 || u >= 1) continue;
+        const strength = smooth(u * 6) * (1 - smooth((u - 0.3) / 0.7));
+        steam(ctx, side * 29, y - 14, side * 0.87, 1.63 * u, strength);
+        ctx.save();
+        ctx.translate(side * (25 + 57 * u), y - 12 - 52 * u);
+        ctx.rotate(side * 0.87);
+        oval(ctx, 0, 0, 9 + 21 * u, 5 + 9 * u, null, steel, 2.5 * (1 - u));
+        ctx.restore();
+    }
+    drawProduce(ctx, produce, kind, 0, y, 85 + 6 * pressure);
 }
 
-function fan(ctx, t, spread, { kind, glaze: [, main, light] }, produce) {
-    const angle = 17 * t * t;
+function fan(ctx, t, spread, { age, kind, glaze: [, main, light] }, produce) {
+    // 速度按半个周期升降，风痕跟着转速拉长，滑停时收回。
+    const u = clamp((age - timing.fanStart) / 0.44);
+    const speed = Math.sin(Math.PI * u) ** 2;
+    const angle = turn * (2 * u + 0.21 * spread) - 2 * Math.sin(turn * u);
     ctx.rotate(angle);
-    for (let i = 0; i < 3; i++) {
-        ctx.rotate(turn / 3);
-        for (let j = 0; j < 2; j++) {
-            ctx.beginPath();
-            ctx.arc(0, 0, 39 + 29 * spread + j * 10, -1.59 * spread, 0.17);
-            finish(ctx, null, main, 6 - 3 * j);
-            finish(ctx, null, light, 3 - 2 * j);
+    if (speed > 0) {
+        ctx.save();
+        ctx.globalAlpha *= Math.sqrt(speed);
+        for (let i = 0; i < 4; i++) {
+            ctx.rotate(turn / 4);
+            for (let j = 0; j < 3; j++) {
+                const r = 42 + speed * 12 + j * 11;
+                const start = -0.35 - (1.09 - j * 0.24) * speed;
+                ctx.beginPath();
+                ctx.arc(0, 0, r, start, 0.06);
+                finish(ctx, null, main, 6 - 2 * j);
+                finish(ctx, null, light, 3 - j);
+            }
         }
+        ctx.restore();
     }
-    drawProduce(ctx, produce, kind, 0, 0, 91);
+    drawProduce(ctx, produce, kind, 0, 0, 94);
 }
 
 export const workshopBursts = [
     gear,
-    wrench,
+    piston,
     magnet,
     screw,
     bulb,
     gauge,
-    robot,
-    battery,
+    lever,
+    induction,
     key,
     spring,
-    hammer,
+    boiler,
     fan
 ];

@@ -1,13 +1,14 @@
 import { center } from './layout.js';
 import { themes } from '../config/themes.js';
 import { seenItems } from '../utils/records.js';
+import { shelves, shelfLabel, drawCabinet, shelfProgress } from './collectionShelf.js';
 import { box, line, oval, label, gradient } from '../../../utils/canvas.js';
 import { themeStyles } from '../config/themeStyles.js';
 
 const muted = '#607368';
 const panels = {
     book: { height: 464, draw: collection },
-    rank: { title: '本机挑战榜', height: 422, draw: ranking },
+    stats: { title: '个人战绩', height: 498, draw: personalStats },
     achieve: { title: '我的成就', height: 434, draw: achievements },
     settings: { title: '游戏设置', height: 346, draw: settings }
 };
@@ -15,7 +16,7 @@ const closeX = 332;
 const closeY = 35;
 const soundY = 105;
 const replayX = 278;
-const replayY = 431;
+const replayY = 420;
 
 export function drawProduce(ctx, produce, kind, x, y, size) {
     if (!produce) return;
@@ -26,12 +27,14 @@ export function drawProduce(ctx, produce, kind, x, y, size) {
     ctx.drawImage(produce, sx, sy, w, h, x - size / 2, y - size / 2, size, size);
 }
 
-function card(kind) {
-    return { x: 81 + (kind % 4) * 76, y: 103 + Math.floor(kind / 4) * 104 };
+function card(theme, slot) {
+    const kind = themes[theme].shelfOrder?.[slot] ?? slot;
+    return { kind, x: 81 + (slot % 4) * 76, y: 103 + Math.floor(slot / 4) * 104 };
 }
 
 export function bookCenter(layout, kind) {
-    const { x, y } = card(kind);
+    const slot = themes[layout.theme].shelfOrder?.indexOf(kind) ?? kind;
+    const { x, y } = card(layout.theme, slot);
     return { x, y: (layout.height - panels.book.height) / 2 + y + 34 };
 }
 
@@ -49,10 +52,10 @@ export function bookAt(state, layout, x, y) {
         if (state.bookPreview) {
             if (Math.abs(x - replayX) <= 64 && Math.abs(localY - replayY) <= 20) return 'replay';
         }
-        for (let kind = 0; kind < themes[state.theme].items.length; kind++) {
-            const pos = card(kind);
+        for (const slot of themes[state.theme].items.keys()) {
+            const pos = card(state.theme, slot);
             if (Math.abs(x - pos.x) <= 34 && localY >= pos.y && localY <= pos.y + 95)
-                return 'listen' + kind;
+                return 'listen' + pos.kind;
         }
     }
     if (state.panel !== 'settings') return null;
@@ -62,8 +65,7 @@ export function bookAt(state, layout, x, y) {
 
 function header(ctx, { title, height }, theme, art) {
     const { paper, shade, trim, ink, shadow } = themeStyles[theme];
-    const { noun, samples } = themes[theme];
-    const heading = title ?? noun + '图鉴';
+    const { samples } = themes[theme];
     ctx.save();
     ctx.shadowColor = '#3117058c';
     ctx.shadowBlur = 20;
@@ -77,24 +79,27 @@ function header(ctx, { title, height }, theme, art) {
     box(ctx, 31, 6, 328, height - 14, 22, null, trim, 1.2);
 
     for (const side of [-1, 1]) {
-        const x = center + side * (heading.length * 13 + 23);
+        const x = center + side * (title.length * 13 + 23);
         drawProduce(ctx, art.produce, samples[1 + side], x, 37, 31);
     }
-    label(ctx, heading, center, 40, 25, '#ffffff', 900);
-    label(ctx, heading, center, 38, 25, ink, 900);
-    oval(ctx, closeX, closeY + 2, 15.5, 15.5, '#bd560e');
+    label(ctx, title, center, 40, 25, '#ffffff', 900);
+    label(ctx, title, center, 38, 25, ink, 900);
+}
+
+export function closeButton(ctx, x = closeX, y = closeY) {
+    oval(ctx, x, y + 2, 15.5, 15.5, '#bd560e');
     oval(
         ctx,
-        closeX,
-        closeY,
+        x,
+        y,
         15.5,
         15.5,
-        gradient(ctx, 20, 50, '#ffb532', '#ed5e09'),
+        gradient(ctx, y - 15, y + 15, '#ffb532', '#ed5e09'),
         '#fffdf3',
         1.6
     );
     for (const d of [-5, 5]) {
-        line(ctx, [closeX - 5, closeY - d, closeX + 5, closeY + d], '#fffdf1', 3);
+        line(ctx, [x - 5, y - d, x + 5, y + d], '#fffdf1', 3);
     }
 }
 
@@ -107,93 +112,119 @@ function progress(ctx, caption, count, total, { ink, shade, raised, base, shadow
 }
 
 function collection(ctx, { stats, theme, bookPreview, muted }, art) {
-    const style = themeStyles[theme];
-    const { ink, shade, paper, trim } = style;
-    const { items: names } = themes[theme];
+    const style = shelves[theme];
+    const { accent, shadow } = style;
+    const { items: names, noun } = themes[theme];
     const seen = seenItems(stats, theme);
-    progress(ctx, '已收集', seen.length, names.length, style);
-    names.forEach((name, kind) => {
-        const { x, y } = card(kind);
+    drawCabinet(ctx, theme, art, noun + '图鉴', panels.book.height);
+    shelfProgress(ctx, theme, seen.length, names.length);
+    for (const slot of names.keys()) {
+        const { x, y, kind } = card(theme, slot);
         const selected = kind === bookPreview?.kind;
         const open = seen.includes(kind);
-        const fill = open ? gradient(ctx, y, y + 95, '#fff', paper) : shade;
-        box(ctx, x - 34, y + 2, 68, 95, 15, trim);
-        box(ctx, x - 34, y, 68, 95, 15, fill, open ? trim : '#ffffff9f', 1.2);
+        if (slot % 4 === 0) style.row(ctx, y);
         ctx.save();
-        if (selected) box(ctx, x - 34, y, 68, 95, 15, null, style.base, 2.4);
-        ctx.globalAlpha = open || selected ? 1 : 0.36;
-        // 让正在运动的物件暂时代替静态图标，跟随同一次消除恢复，避免两张图重叠。
+        ctx.translate(x, y + 34);
+        style.slot(ctx, selected || open);
+        if (selected) {
+            ctx.shadowBlur = 7;
+            ctx.shadowColor = accent;
+            box(ctx, -35, -34, 70, 92, style.radius + 3, null, accent, 2);
+            ctx.shadowBlur = 0;
+        }
+        ctx.save();
+        ctx.globalAlpha = open || selected ? 1 : 0.8;
+        // 静态图案跟随同一次消除淡出、恢复，预览不写入收集记录。
         if (selected && theme !== 'lantern') {
             const t = bookPreview.age / bookPreview.life;
             ctx.globalAlpha = Math.min(1, Math.max(0, 1 - 7 * t, (t - 0.61) * 4));
         }
-        oval(ctx, x, y + 61, 20, 3.6, '#9c5a1928');
-        drawProduce(ctx, art.produce, kind, x, y + 34, 61);
+        oval(ctx, 0, 22, 21, 4.5, '#15050977');
+        drawProduce(ctx, art.produce, kind, 0, 0, selected ? 64 : 58);
         ctx.restore();
-        label(
-            ctx,
-            open ? name : '待解锁',
-            x,
-            y + 78,
-            open ? Math.min(14, 60 / name.length) : 12,
-            ink
-        );
-    });
+        shelfLabel(ctx, style, names[kind], open, selected);
+        ctx.restore();
+    }
+    const bright = '#fff5d8';
     if (bookPreview) {
         const caption = muted ? '静音 · ' : '试听 · ';
-        label(ctx, caption + names[bookPreview.kind], 125, replayY, 15, ink, 800);
-        const fill = gradient(ctx, replayY - 17, replayY + 7, style.raised, style.base);
-        box(ctx, replayX - 61, replayY - 15, 122, 34, 17, style.shadow);
-        box(ctx, replayX - 61, replayY - 17, 122, 33, 17, fill, style.shine, 2);
+        box(ctx, 55, replayY - 15, 147, 30, 15, shadow + 'dc');
+        label(ctx, caption + names[bookPreview.kind], 128, replayY, 15, bright, 800);
+        const fill = gradient(ctx, replayY - 17, replayY + 11, bright, accent);
+        box(ctx, replayX - 61, replayY - 15, 122, 34, 17, shadow);
+        box(ctx, replayX - 61, replayY - 17, 122, 33, 17, fill, bright, 1.5);
         ctx.beginPath();
         ctx.moveTo(replayX - 42, replayY - 7);
         ctx.lineTo(replayX - 31, replayY);
         ctx.lineTo(replayX - 42, replayY + 7);
-        ctx.fillStyle = style.shine;
+        ctx.fillStyle = shadow;
         ctx.fill();
-        label(ctx, '试放消除', replayX + 9, replayY, 15, paper, 900);
+        label(ctx, '试放消除', replayX + 9, replayY, 15, shadow, 900);
         return;
     }
-    let tip =
-        seen.length === names.length ? '图鉴已集齐 · 点物件试听' : '点物件试听 · 消除一组点亮图鉴';
-    if (muted) tip = '音效已关闭，请在大厅设置中开启';
-    label(ctx, tip, center, 432, 13, ink, 700);
+    let tip = '点物件试听 · 消除一组即可点亮';
+    if (seen.length === names.length) tip = '图鉴已集齐 · 点物件试放消除';
+    if (muted) tip = '已静音 · 点物件试放消除';
+    box(ctx, 80, replayY - 14, 230, 28, 14, shadow + 'dc');
+    label(ctx, tip, center, replayY, 14, bright, 700);
 }
 
-function ranking(ctx, { stats, theme }, art) {
-    const { ink, rim, shadow } = themeStyles[theme];
-    const rows = [...stats.runs]
-        .sort((a, b) => b.percent - a.percent || b.score - a.score || b.best - a.best)
-        .slice(0, 5);
-    if (!rows.length) {
-        oval(ctx, center, 229, 85, 8, '#80430c1c');
-        drawProduce(ctx, art.produce, 8, 161, 178, 104);
-        drawProduce(ctx, art.produce, 4, 228, 184, 106);
-        drawProduce(ctx, art.produce, 9, 186, 213, 64);
-        label(ctx, '还没有挑战记录', center, 275, 19, ink);
-        label(ctx, '完成一局第二关挑战，留下第一条战绩', center, 309, 13, muted);
+function personalStats(ctx, { stats, theme }, art) {
+    const { ink, rim, shadow, shade, paper, trim } = themeStyles[theme];
+    // 结算和读档时已按清盘进度、得分、连爆排序，单局记录只保留最佳的几局。
+    const bestRun = stats.runs[0];
+    const summary = [
+        ['最高连爆', stats.best],
+        ['累计通关', stats.wins],
+        ['最佳进度', bestRun ? bestRun.percent + '%' : '—']
+    ];
+    box(ctx, 46, 67, 298, 66, 16, gradient(ctx, 67, 133, rim, ink), trim);
+    summary.forEach(([name, value], i) => {
+        const x = center + (i - 1) * 98;
+        if (i) line(ctx, [x - 49, 82, x - 49, 118], '#fffbe65c', 1);
+        label(ctx, value, x, 89, 23, '#fff4bc', 900);
+        label(ctx, name, x, 115, 13, '#fffdf5');
+    });
+
+    label(ctx, '主题图鉴', center, 155, 15, ink, 900);
+    Object.keys(themes).forEach((key, i) => {
+        const x = 51 + (i % 2) * 157;
+        const y = 181 + Math.floor(i / 2) * 38;
+        const count = seenItems(stats, key).length;
+        const total = themes[key].items.length;
+        label(ctx, themes[key].name, x + 28, y, 14, ink);
+        label(ctx, count + ' / ' + total, x + 108, y, 13, shadow);
+        box(ctx, x, y + 11, 131, 6, 3, '#1528141c');
+        if (count) {
+            const { raised, base } = themeStyles[key];
+            const fill = gradient(ctx, y + 11, y + 17, raised, base);
+            box(ctx, x, y + 11, (131 * count) / total, 6, 3, fill);
+        }
+    });
+
+    if (!bestRun) {
+        oval(ctx, center, 370, 76, 7, '#80430c1c');
+        drawProduce(ctx, art.produce, 8, 161, 316, 93);
+        drawProduce(ctx, art.produce, 4, 228, 322, 96);
+        drawProduce(ctx, art.produce, 9, 186, 353, 55);
+        label(ctx, '还没有挑战记录', center, 405, 19, ink);
+        label(ctx, '完成第二关挑战，在这里查看战绩', center, 437, 14, muted);
         return;
     }
-    const columns = [69, 119, 184, 249, 316];
-    const headings = ['排名', '主题', '清盘进度', '得分', '连爆'];
-    box(ctx, 46, 73, 298, 31, 12, rim);
-    headings.forEach((name, i) => label(ctx, name, columns[i], 88, 12, '#fff9df'));
-    rows.forEach((run, i) => {
-        const y = 134 + 50 * i;
-        box(ctx, 46, y - 21, 298, 42, 12, i === 0 ? '#ffe4a3' : '#fffdf3', '#f6d49c');
-        if (i < 3) {
-            const medal = ['#f6aa10', '#97aeb0', '#c9874c'][i];
-            oval(ctx, 69, y + 1, 12, 12, '#80430755');
-            oval(ctx, 69, y, 12, 12, medal, '#fff9e8', 1.6);
-        }
-        label(ctx, i + 1, 69, y, 14, i < 3 ? '#fff' : muted, 900);
-        label(ctx, themes[run.theme]?.name ?? '往期记录', 119, y - 7, 12, ink);
-        label(ctx, run.date, 119, y + 9, 11, muted);
-        label(ctx, run.percent + '%', 184, y, 15, shadow, 900);
-        label(ctx, run.score, 249, y, 14, ink);
-        label(ctx, run.best, 316, y, 14, ink);
+    const columns = [76, 136, 201, 265, 320];
+    const headings = ['日期', '主题', '清盘', '得分', '连爆'];
+    box(ctx, 46, 255, 298, 30, 11, shade, trim);
+    headings.forEach((name, i) => label(ctx, name, columns[i], 270, 13, ink));
+    stats.runs.slice(0, 5).forEach((run, i) => {
+        const y = 304 + i * 33;
+        if (i % 2 === 0) box(ctx, 46, y - 15, 298, 30, 9, paper);
+        label(ctx, run.date, columns[0], y, 12, muted);
+        label(ctx, themes[run.theme]?.name ?? '往期记录', columns[1], y, 13, ink);
+        label(ctx, run.percent + '%', columns[2], y, 14, shadow, 900);
+        label(ctx, run.score, columns[3], y, 13, ink);
+        label(ctx, run.best, columns[4], y, 14, ink);
     });
-    label(ctx, '本机前五名，同进度时按得分、连爆排序', center, 388, 13, muted);
+    label(ctx, '仅保存在本机 · 展示第二关最佳五局', center, 468, 13, muted);
 }
 
 function achievements(ctx, { stats, theme }, art) {
@@ -260,7 +291,8 @@ export function drawBook(ctx, state, layout, art) {
     ctx.translate(0, (layout.height - panel.height) / 2);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
-    header(ctx, panel, state.theme, art);
+    if (state.panel !== 'book') header(ctx, panel, state.theme, art);
     panel.draw(ctx, state, art);
+    closeButton(ctx);
     ctx.restore();
 }

@@ -1,25 +1,140 @@
-import { center } from './layout.js';
-import { actionAt, menuButtons, drawMenuText, menuButtonAt } from './interface.js';
-import { levels, kindCount, videoSeconds } from '../config/levels.js';
+import { tools, toolX, center } from './layout.js';
+import { levels, kindCount, extraSeconds, videoSeconds } from '../config/levels.js';
 import { themes } from '../config/themes.js';
+import { clearPercent } from '../utils/records.js';
 import { box, line, oval, label, finish, gradient } from '../../../utils/canvas.js';
 import { themeStyles } from '../config/themeStyles.js';
 
-function fruitButtons(state, layout) {
-    const buttons = menuButtons(state, layout);
-    // 原有操作的纵坐标保持不变，返回大厅独占最后一行。
-    if (['paused', 'won', 'lost', 'timeout'].includes(state.screen)) {
-        const last = buttons[buttons.length - 1];
-        buttons.push({ id: 'home', text: '返回大厅', x: last.x, y: last.y + 48, w: last.w });
+const confirmations = {
+    confirmRestart: { button: '从第一关重来', tip: '重新开始后，本局进度无法恢复' },
+    confirmHome: { button: '放弃并返回大厅', tip: '返回大厅后，下次挑战从第一关开始' }
+};
+
+const titles = {
+    paused: '已暂停',
+    lost: '七槽已满',
+    timeout: '时间到',
+    revived: '复活成功'
+};
+
+function revivalLabel(state) {
+    const { revival, screen, demo, left } = state;
+    const title = demo ? '模拟视频复活' : '看视频复活';
+    const seconds = revival?.left ?? extraSeconds;
+    if (screen === 'timeout') {
+        if (revival?.returned)
+            return (demo ? '模拟复活' : '看视频') + ' · 加' + seconds + '秒 腾两格';
+        return title + ' · 加 ' + seconds + ' 秒';
     }
+    if (revival && seconds > left)
+        return (demo ? '模拟复活' : '看视频') + ' · 腾三格 补至' + seconds + '秒';
+    return title + ' · 空出三格';
+}
+
+function menuItems(state) {
+    const confirm = confirmations[state.screen];
+    if (confirm) {
+        return [
+            ['cancelRestart', '取消，保留本局'],
+            [state.screen, confirm.button]
+        ];
+    }
+    if (state.screen === 'video') {
+        return [['skip', state.demo ? '提前退出，不复活' : '取消等待，保留机会']];
+    }
+    if (state.screen === 'revived') return [['resume', '继续挑战']];
+    if (state.screen === 'levels') return [['back', '返回']];
+    const items = [];
+    if (state.screen === 'lost' || state.screen === 'timeout') {
+        if (state.canRevive) items.push(['revive', revivalLabel(state)]);
+        const restart = state.restartLevel !== state.board.level ? '从第一关重来' : '再来一局';
+        items.push(['restart', restart], ['levels', '选择难度']);
+    } else {
+        const challenge = state.board.level === 1;
+        items.push(['resume', '继续游戏'], ['restart', challenge ? '从第一关重来' : '重新开始']);
+        if (!challenge) items.push(['levels', '选择难度']);
+        items.push(['sound', state.muted ? '音效已关  ·  点击开启' : '音效已开  ·  点击关闭']);
+    }
+    items.push(['home', '返回大厅']);
+    return items;
+}
+
+export function menuButtons(state, layout) {
+    const middle = layout.height * 0.5;
+    const buttons = [];
+    const selecting = state.screen === 'levels';
+    if (selecting) {
+        for (let i = 0; i < levels.length; i++) {
+            buttons.push({
+                id: i,
+                text: '第 ' + (i + 1) + ' 关  ·  ' + levels[i].name,
+                x: center,
+                y: middle - 86 + i * 104,
+                w: 234,
+                primary: state.restartLevel === i,
+                disabled: i > state.unlocked
+            });
+        }
+    }
+    let start = middle + 5;
+    if (state.screen === 'paused') start = middle - 28;
+    else if (state.screen === 'video') start = middle + 104;
+    else if (selecting) start = middle + 137;
+    // 取消与暂停页的重开完全重合，确认避开重开和回大厅的整块热区。
+    else if (confirmations[state.screen]) start = middle + 20;
+    menuItems(state).forEach(([id, text], i) => {
+        const y = start + i * 48;
+        if (
+            state.canShare &&
+            id === 'home' &&
+            (state.screen === 'lost' || state.screen === 'timeout')
+        ) {
+            buttons.push({ id, text, x: center - 62, y, w: 110 });
+            buttons.push({ id: 'share', text: '分享挑战', x: center + 62, y, w: 110 });
+            return;
+        }
+        const disabled = id === 'revive' && state.reviveReady === false;
+        const w = id === 'revive' ? 258 : 234;
+        buttons.push({ id, text, x: center, y, w, primary: !i && !selecting, disabled });
+    });
     return buttons;
 }
 
+function buttonAt(buttons, x, y) {
+    const item = buttons.find((p) => Math.abs(x - p.x) < p.w * 0.5 && Math.abs(y - p.y) < 22);
+    return item && !item.disabled ? item.id : null;
+}
+
+function recoveryButtons(layout) {
+    const y = layout.height * 0.5;
+    return [
+        { id: 'retry', text: '重试原局', x: center, y, w: 234, primary: true },
+        { id: 'orchard', text: '先玩晴日果园', x: center, y: y + 52, w: 234 }
+    ];
+}
+
+export function recoveryAt(layout, { x, y }) {
+    return buttonAt(recoveryButtons(layout), x, y);
+}
+
+export function drawRecovery(ctx, layout, theme) {
+    const style = themeStyles[theme];
+    const y = layout.height * 0.5;
+    panel(ctx, y - 134, y + 126, theme);
+    label(ctx, '原局已保留', center, y - 91, 23, style.ink, 900);
+    label(ctx, themes[theme].name + '暂时无法载入', center, y - 52, 16, style.ink, 600);
+    for (const item of recoveryButtons(layout)) button(ctx, item, style);
+    label(ctx, '果园临时挑战只记战绩，不覆盖原局', center, y + 96, 14, style.ink, 500);
+}
+
 export function fruitMenuAt(state, layout, x, y) {
-    if (state.screen) return menuButtonAt(fruitButtons(state, layout), x, y);
-    if (!state.turn && !state.reveal && x >= 6 && x < 106 && y >= 0 && y < 48) return 'pause';
-    const id = actionAt(state, layout, x, y);
-    return id === 'themes' ? null : id;
+    if (state.screen) return buttonAt(menuButtons(state, layout), x, y);
+    if (!state.turn && !state.reveal && x >= 6 && x < 132 && y >= 0 && y < 48) return 'pause';
+    if (Math.hypot(x - 366, y - 20) < 25) return 'pause';
+    for (let i = 0; i < tools.length; i++) {
+        if (Math.hypot(x - toolX(i), y - layout.toolY) < 31) return tools[i];
+    }
+    return null;
 }
 
 function ornament(ctx, x, y, direction, theme) {
@@ -126,13 +241,53 @@ function drawVideo(ctx, state, y) {
     box(ctx, 94, y + 36, width, 9, 4.5, gradient(ctx, y + 36, y + 45, '#ffaf25', '#ed5900'));
 }
 
+function drawMenuText(ctx, state, y, { ink, shadow }) {
+    const { board, screen, canRevive } = state;
+    const confirm = confirmations[screen];
+    const title = confirm ? '放弃当前挑战？' : titles[screen];
+    const { name, noun } = themes[state.theme];
+    label(ctx, title, center, y - 106, 28, ink, 900);
+    if (!confirm && screen !== 'lost' && screen !== 'timeout') {
+        const subtitle =
+            screen === 'revived'
+                ? state.adMessage || '继续挑战'
+                : name + '  ·  三个相同的' + noun + '就能引爆';
+        label(ctx, subtitle, center, y - 70, 14, ink, 600);
+        if (screen === 'revived' && state.revivePath?.length) {
+            label(ctx, '跟着金圈消一组，不扣提示次数', center, y - 42, 14, ink, 600);
+        }
+        return;
+    }
+
+    // 槽内尚未消掉的物件也计入剩余数量。
+    const remaining = board.tiles.length + board.tray.length;
+    let progress = '清盘进度 ' + clearPercent(board) + '%  ·  还剩 ' + remaining + ' 个' + noun;
+    if (remaining <= 9) progress += '  ·  只差 ' + Math.ceil(remaining / 3) + ' 组';
+    label(ctx, progress, center, y - 72, 14, ink, 800);
+    if (confirm) {
+        label(ctx, confirm.tip, center, y - 42, 14, ink, 500);
+        return;
+    }
+    if (!canRevive) return;
+
+    let tip = '复活后会提示一组可消物件';
+    if (screen === 'lost') tip = '最后三个' + noun + '会放回盘中';
+    else if (state.revival?.returned) tip = '最后两件放回盘中，给你留出三格';
+    const message = state.saveFailed ? '请先重试存档，以免丢失复活奖励' : state.adMessage || tip;
+    label(ctx, message, center, y - 50, 13, ink, 500);
+    const rule = state.demo
+        ? '本局限一次  ·  模拟观看 ' + videoSeconds + ' 秒'
+        : '本局限一次  ·  完整观看广告后复活';
+    label(ctx, rule, center, y - 31, 12, shadow, 600);
+}
+
 export function drawFruitMenu(ctx, state, layout) {
     const { screen, board, theme } = state;
     const style = themeStyles[theme];
     const { ink } = style;
     const { noun } = themes[theme];
     const y = layout.height * 0.5;
-    const buttons = fruitButtons(state, layout);
+    const buttons = menuButtons(state, layout);
     const video = screen === 'video';
     const top = y - (video ? 163 : 201);
     const last = buttons[buttons.length - 1];

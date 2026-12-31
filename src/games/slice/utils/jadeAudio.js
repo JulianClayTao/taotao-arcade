@@ -76,7 +76,7 @@ export function createJadeAudio(createSound, theme = 'jade') {
         return strike(name, speed * rate, volume * gain);
     }
 
-    function selectItem(tap, held, material, pitch) {
+    function selectItem(tap, held, material, pitch, contactGain) {
         const now = Date.now();
         const gap = now - lastTap;
         const density = Math.max(0, Math.min(1, (260 - gap) / 180));
@@ -92,7 +92,7 @@ export function createJadeAudio(createSound, theme = 'jade') {
         // 用偏低的材质声衬托起音，密集点选时减轻，避免盖过下一件。
         const body = (material ?? 'select') + 'Tap';
         const volume = profile[body].volume * variation.body * (1.48 - density * 0.67);
-        strike(body, (pitch * 0.86) / variation.rate, volume);
+        strike(body, (pitch * 0.86) / variation.rate, volume * contactGain);
     }
 
     function bump(force) {
@@ -159,7 +159,7 @@ export function createJadeAudio(createSound, theme = 'jade') {
         const impact = stage === 'Strike';
         if (impact) lastImpact = Date.now();
         if (theme === 'lantern') lastLanternCue = Date.now();
-        // 灯市只调整拨弦力度，保留原音高和余音时长。
+        // 灯市只调整命中力度，保留原音高和余音时长。
         const weight = impact && theme !== 'lantern' ? 1 - tier * 0.044 : 1;
         const gain = 1 + tier * (impact ? 0.05 : 0.023);
         for (const [channel, speed, volume = profile[channel].volume] of layers) {
@@ -185,7 +185,7 @@ export function createJadeAudio(createSound, theme = 'jade') {
         if (theme !== 'lantern') return;
         const now = Date.now();
         const tier = Math.max(0, Math.min(3, rank));
-        // 技能起势和命中时给拨弦留出空间，让背景烟花各自响完。
+        // 技能起势和命中时给命中声留出空间，让背景烟花各自响完。
         const skyGain = now - lastLanternCue < 1100 ? 0.33 : 1;
         if (name === 'rocket') {
             if (now - lastRocket < 440) return;
@@ -205,6 +205,11 @@ export function createJadeAudio(createSound, theme = 'jade') {
     function play(name, value = 0, kind) {
         if (name === 'select' || name === 'pop') sequence = null;
         // 技能事件的两个参数是演出编号和稀有度，和普通碰撞的力度、物件编号分开处理。
+        if (name === 'castBeat') {
+            const [, clip, speed, gain] = value;
+            if (typeof clip === 'number') return accent(itemSounds[theme].taps[clip], gain, speed);
+            return strike(clip, speed, gain);
+        }
         const skill = castSounds[theme][value];
         if (Array.isArray(skill?.[name])) return castSkill(skill, name, kind);
         const fruit = theme === 'orchard';
@@ -213,12 +218,15 @@ export function createJadeAudio(createSound, theme = 'jade') {
         const sounds = itemSounds[theme];
         const material = sounds.materials?.[kind];
         const impact = sounds.impacts[kind];
+        const cue = impact && profile[impact[0]];
+        // 云气等轻柔物件只压低共用的敲击层，保留主音和连点升调。
+        const contactGain = cue?.contactGain ?? 1;
         const pitch = themes[theme].pitch?.[kind] ?? 1;
         const force = Math.max(0, Math.min(1, value));
         const chain = Math.max(0, Math.min(2, value - 2));
         if (name === 'pop' || name === 'select') {
             const tap = sounds.taps[kind];
-            if (tap) return selectItem(tap, value, material, pitch);
+            if (tap) return selectItem(tap, value, material, pitch, contactGain);
             if (lantern) return strike('springString', 1, 0.32);
             if (name === 'select') return strike('select', pitch);
             strike('land', metal ? 0.91 : 1.26, fruit ? 0.3 : 0.37);
@@ -229,7 +237,7 @@ export function createJadeAudio(createSound, theme = 'jade') {
             case 'press': {
                 const quiet = Date.now() - lastTap < 115;
                 const rate = 1.04 + (pitch - 1) * 0.65;
-                return strike(name, rate, profile.press.volume * (quiet ? 0.43 : 1));
+                return strike(name, rate, profile.press.volume * contactGain * (quiet ? 0.43 : 1));
             }
             case 'sweep':
             case 'counter': {
@@ -281,13 +289,23 @@ export function createJadeAudio(createSound, theme = 'jade') {
                         impact ? 0.13 * level : 0.19
                     );
                 }
-                accent(impact, 0.085 * level, 0.97);
+                accent(sounds.landings[kind], 0.085 * level, 0.97);
                 if (!force) {
-                    const volume = profile.land.volume * (impact ? 0.32 * level : 1);
+                    const volume = profile.land.volume * contactGain * (impact ? 0.32 * level : 1);
                     return strike('land', (fruit ? 1.09 : 1) * pitch, volume);
                 }
-                if (fruit) return strike('land', (1.02 - 0.19 * force) * pitch, 0.2 + force * 0.13);
-                return strike('land', (1.1 - 0.28 * force) * pitch, 0.21 + force * 0.2);
+                if (fruit) {
+                    return strike(
+                        'land',
+                        (1.02 - 0.19 * force) * pitch,
+                        (0.2 + force * 0.13) * contactGain
+                    );
+                }
+                return strike(
+                    'land',
+                    (1.1 - 0.28 * force) * pitch,
+                    (0.21 + force * 0.2) * contactGain
+                );
             }
             case 'bump':
                 return bump(force);
@@ -295,7 +313,6 @@ export function createJadeAudio(createSound, theme = 'jade') {
             case 'slam': {
                 lastImpact = Date.now();
                 const heavy = name === 'slam';
-                const cue = impact && profile[impact[0]];
                 const events = lantern ? cue?.replies : sounds.replies[kind];
                 sequence = events ? { events, age: 0, index: 0 } : null;
                 if (lantern) {
@@ -312,7 +329,7 @@ export function createJadeAudio(createSound, theme = 'jade') {
                 accent(impact, heavy ? 1.08 : 1, 1.06 - chain * 0.05);
                 // 让出物件动作声的空间，连爆仍保留更低、更重的撞击。
                 let backing = 1;
-                if (events) backing = theme === 'jade' ? 0.27 : 0.48;
+                if (events) backing = (theme === 'jade' ? 0.27 : 0.48) * contactGain;
                 if (fruit) {
                     if (!impact) strike('land', heavy ? 0.96 : 1.12, 0.25);
                     if (!heavy) return strike('hit', 1.05 * weight, 0.69 * backing);

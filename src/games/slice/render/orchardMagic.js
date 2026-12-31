@@ -4,6 +4,7 @@ import { tau, clamp, smooth } from './jadeCast.js';
 import { drawProduce } from './fruitBook.js';
 import { glint } from './motifBurst.js';
 import { blastPalettes } from './themeBurst.js';
+import { bounceTime } from '../config/castTiming.js';
 import { line, oval, finish, gradient } from '../../../utils/canvas.js';
 
 const colors = blastPalettes.orchard;
@@ -289,12 +290,15 @@ function juice(ctx, frame, layout, targets, art) {
 
 function bounce(ctx, frame, layout, targets, art) {
     const { t, skill } = frame;
+    const kinds = frame.power.materials ?? skill.kinds;
     const count = targets.length || 3;
     for (let i = 0; i < count; i++) {
-        const kind = skill.kinds[i % 3];
+        const kind = kinds[i % 3];
         const color = colors[kind];
         const end = targets[i] || point({ x: center, y: layout.cy }, (tau * i) / count - 0.6, 104);
-        const strike = 0.52 + i * 0.046;
+        const strike = bounceTime(i);
+        const heavy = kind === 1 || kind === 7;
+        const high = skill.secret ? 99 : 65;
         const q = clamp((t - 0.06 * i) / (strike - 0.06 * i));
         const rebound = clamp((t - strike) / 0.33);
         const h = Math.min(163, (frame.y + end.y) * 0.5 - 105);
@@ -303,7 +307,12 @@ function bounce(ctx, frame, layout, targets, art) {
             Math.min(63, ((i % 3) - 1) * 49 + (center - (frame.x + end.x) * 0.5) * 0.46)
         );
         const tip = stream(ctx, frame, end, q, color, h, bend, 11 - 8 * q);
-        const p = arch(tip, frame, rebound, 61, -bend * 0.5);
+        const p = arch(tip, frame, rebound, heavy ? 39 : high, -bend * 0.5);
+        if (skill.secret && i && targets[i - 1] && t > strike - 0.046) {
+            const link = smooth((t - strike + 0.046) / 0.046);
+            const spark = stream(ctx, targets[i - 1], end, link, color, 37, bend * 0.3, 4);
+            glint(ctx, spark.x, spark.y, 9, 15, cream);
+        }
         const squash = 0.31 * Math.exp(-Math.abs(t - strike) * 43);
         const size = (30 + 50 * Math.sin(q * Math.PI * 0.81)) * (1 - rebound * rebound);
         shine(ctx, p, size, color);
@@ -313,74 +322,115 @@ function bounce(ctx, frame, layout, targets, art) {
             drop(ctx, point(v, 8 * j, 15), 6 * (1 - k), color);
         }
         fruit(ctx, art, p, kind, size, Math.sin(q * tau) * 0.7, squash);
-        burst(ctx, end, rebound, 67, color);
+        burst(ctx, end, rebound, heavy ? 88 : 59, color);
+        if (skill.secret && rebound > 0) {
+            const r = 23 + rebound * 36;
+            for (let k = 0; k < 10; k++) {
+                const a = (k * tau) / 10 + frame.age * 3;
+                drop(
+                    ctx,
+                    point(end, a, r, r * 0.76),
+                    5 * (1 - rebound),
+                    colors[skill.kinds[k % 3]]
+                );
+            }
+        }
     }
 }
 
-function aroma(ctx, frame, layout, targets) {
+// 剥开的果皮和果肉沿果汁轨迹飞向果篮。不同配方沿用各自的果皮、果肉和高光色。
+function aroma(ctx, frame, layout, targets, art) {
     const { t, age, skill } = frame;
-    for (let i = 0; i < (targets.length || 4); i++) {
-        const p = targets[i] || point({ x: center, y: layout.cy }, (i * tau) / 4 - 0.64, 119);
-        const color = colors[skill.kinds[i % 3]];
-        const q = smooth((t - 0.042 * i) / 0.52);
-        const bend = Math.sin(i * 4 + age) * 38;
-        const tip = stream(ctx, frame, p, q, color, 55, bend, 5);
-        for (let j = 1; j < 6; j++) {
-            const u = (q * j) / 6;
-            const leaf = arch(frame, p, u, 55, bend);
-            mintLeaf(ctx, leaf, 0.61 * Math.sin(u * Math.PI), j * 2.5 + age);
+    const scatter = smooth((t - 0.39) / 0.27);
+    for (let i = 0; i < (targets.length || 3); i++) {
+        const kind = skill.kinds[i % 3];
+        const tint = colors[kind];
+        const p = targets[i] ?? point({ x: center, y: layout.cy }, (i * tau) / 3, 105);
+        const q = smooth((t - 0.16 - i * 0.034) / 0.36);
+        if (!q) continue;
+        const bend = Math.cos(i * 4.3) * 48;
+        const tip = stream(ctx, frame, p, q, tint, 62, bend, 9 - 4 * q);
+        const open = clamp((t - 0.52 - i * 0.034) * 3.8);
+        shine(ctx, tip, 39 * (1 - open), tint);
+        for (let j = 0; j < 3; j++) {
+            const a = (j * tau) / 3 + age * 4 + i;
+            const v = point(tip, a, 4 + open * 49);
+            const r = 17 * (1 - open) * smooth(q * 3);
+            if (r < 0.2) continue;
+            ctx.save();
+            ctx.translate(v.x, v.y);
+            ctx.rotate(a + open * 3);
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.arc(0, 0, r, -0.88, 0.88);
+            ctx.closePath();
+            finish(ctx, gradient(ctx, -r, r, tint[2], tint[1]), cream, 1.1);
+            ctx.beginPath();
+            ctx.arc(0, 0, r, -0.88, 0.88);
+            finish(ctx, null, tint[0], 3.4);
+            for (let k = -1; k <= 1; k++) line(ctx, [3, 0, r * 0.83, k * r * 0.4], cream, 0.8);
+            ctx.restore();
         }
-        const a = age * 2 + i;
-        const size = 14 * q * (1 - smooth((t - 0.56 - i * 0.04) * 4));
-        shine(ctx, tip, size * 4, color);
-        for (let j = 0; j < 6; j++) {
-            const angle = a + (j * tau) / 6;
-            const petal = point(tip, angle, size);
-            const g = gradient(ctx, petal.y - size, petal.y + size, cream, color[1]);
-            oval(ctx, petal.x, petal.y, size * 1.06, size * 0.51, g, color[2], 1.45, angle);
-        }
-        drop(ctx, tip, size * 0.62, colors[7]);
-        burst(ctx, p, (t - 0.52 - i * 0.042) * 3.2, 83, color);
+        burst(ctx, p, open, 76, tint, 12);
     }
-    const breeze = clamp((t - 0.24) * 1.48);
-    for (let i = 0; i < 26; i++) {
-        const a = 2.41 * i + age * 0.84;
-        const p = point(frame, a, breeze * (154 + 38 * Math.sin(i * 3)), breeze * 131);
-        p.y += breeze * breeze * 61;
-        const size = Math.sin(breeze * Math.PI) * (5.9 + Math.sin(i));
-        const tint = colors[skill.kinds[i % 3]];
-        oval(ctx, p.x, p.y, size, size * 0.45, tint[2], tint[1], 0.65, a + age * 5);
+    for (const [i, kind] of skill.kinds.entries()) {
+        const a = (i * tau) / 3 + age * 3.3;
+        const p = point(frame, a, 30 + 68 * scatter, 25 + 43 * scatter);
+        p.y -= 21;
+        const size = 54 * smooth(t * 5) * (1 - scatter);
+        fruit(ctx, art, p, kind, size, 0.28 * Math.sin(a));
+        const r = 20 + scatter * 31;
+        ctx.save();
+        ctx.globalAlpha *= smooth(t * 4) * (1 - smooth((t - 0.5) / 0.3));
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, r, a - 1 - scatter * 2.5, a + 1);
+        finish(ctx, null, colors[kind][0], 7);
+        finish(ctx, null, colors[kind][1], 4.5);
+        finish(ctx, null, cream, 1.2);
+        ctx.restore();
     }
 }
 
-function spiral(ctx, frame, layout, targets) {
-    const { x, y, t, age, skill } = frame;
-    const r = smooth(t / 0.4) * (1 - 0.54 * smooth((t - 0.61) / 0.32));
-    for (let i = 0; i < 3; i++) {
-        const color = colors[skill.kinds[i]];
-        const a = (tau * i) / 3 - age * 5.7;
-        ctx.beginPath();
-        for (let n = 0; n <= 50; n++) {
-            const q = n / 50;
-            const p = point(frame, a + q * 5, r * q * 116, r * q * 64);
-            ctx.lineTo(p.x, p.y - q * 42);
+function spiral(ctx, frame, layout, targets, art) {
+    const { t, age, skill } = frame;
+    const size = smooth(t * 3.3) * (1 - 0.7 * smooth((t - 0.56) / 0.36));
+    const hub = { x: frame.x, y: Math.max(146, frame.y) };
+    for (const [i, kind] of skill.kinds.entries()) {
+        const tint = colors[kind];
+        const angle = (tau * i) / 3 - age * 5.6;
+        const swirl = (u) => {
+            const p = point(hub, angle + u * 5.2, size * u * 109, size * u * 63);
+            p.y -= u * u * 42;
+            return p;
+        };
+        let start = hub;
+        for (let n = 1; n <= 30; n++) {
+            const u = n / 30;
+            const p = swirl(u);
+            const w = (0.9 + 10 * Math.sin(u * Math.PI)) * size;
+            const streak = [start.x, start.y, p.x, p.y];
+            line(ctx, streak, tint[0] + '96', w * 1.5 + 0.5);
+            line(ctx, streak, tint[1], w + 0.5);
+            line(ctx, streak, tint[2], w * 0.24 + 0.5);
+            start = p;
         }
-        finish(ctx, null, color[0] + '5d', 22);
-        finish(ctx, null, color[1] + 'd4', 15);
-        finish(ctx, null, color[2] + 'd8', 5);
-        finish(ctx, null, cream, 1.65);
-        for (let j = 0; j < 12; j++) {
-            const q = (j * 0.618 + age * 0.53) % 1;
-            const p = point({ x, y: y - q * 42 }, a + q * 5, r * q * 116, r * q * 64);
-            if (j % 3 === 0) cube(ctx, p, j + age * 4, 11 * r * Math.sin(q * Math.PI), color);
-            else drop(ctx, p, 3 + q * 3, color, j);
+        for (let j = 0; j < 11; j++) {
+            const u = 1 - ((j * 0.618 + age * 0.71) % 1);
+            const p = point(swirl(u), j * 5, 11);
+            drop(ctx, p, (1.8 + u * 3) * size, tint, j + age, 1.6);
         }
+        const u = 0.89 - 0.74 * smooth((t - 0.39) * 2.64);
+        fruit(ctx, art, swirl(u), kind, 51 * size, angle + u * 5.2);
     }
     for (const [i, p] of targets.entries()) {
-        const q = smooth((t - 0.26 - i * 0.053) * 2.4);
+        const q = smooth((t - 0.15 - i * 0.04) * 3);
         const color = colors[skill.kinds[i % 3]];
-        // 细绳跟随正在回盘的单件，不能把槽位中心当成固定终点。
-        const tip = stream(ctx, frame, p, q, color, 24, sides[i % 2] * 51, 6);
+        const bend = sides[i % 2] * 52;
+        const tip = stream(ctx, hub, p, q, color, 24, bend, 5);
+        for (let j = 0; j < 8; j++) {
+            const u = (j / 8 + age * 1.42) % 1;
+            drop(ctx, arch(hub, tip, 1 - u, 24, bend), 4 * Math.sin(Math.PI * u), color);
+        }
         glint(ctx, tip.x, tip.y, 7, 13, cream);
         if (q === 1) oval(ctx, p.x, p.y, 28, 28, null, color[2], 3);
     }

@@ -647,6 +647,9 @@ export function createShatter(theme = 'jade') {
     let frame = 0;
 
     function emit(type, x, y, kind = 0, amount = 0, points = []) {
+        const lantern = theme === 'lantern' ? lanternBursts[kind] : null;
+        // 大厅和图鉴沿用各物件的展示动画，有专用轻触动作时优先播放轻触。
+        if (type === 'listen') type = lantern?.tap ? 'select' : 'hit';
         if (type === 'trail') {
             addTrail(trails, x, y, kind, frame);
             return;
@@ -687,8 +690,8 @@ export function createShatter(theme = 'jade') {
             if (points.length >= 2)
                 event.angle = Math.atan2(points[1].y - points[0].y, points[1].x - points[0].x);
         }
-        if (event.motif && theme === 'lantern')
-            event.life = lanternBursts[kind]?.life ?? event.life;
+        if (event.motif && lantern) event.life = lantern.life;
+        if (type === 'select' && lantern?.tap) event.tap = lantern.tap;
         events.push(event);
         if (events.length > 32) events.splice(0, events.length - 32);
         return event;
@@ -716,6 +719,7 @@ export function createShatter(theme = 'jade') {
             ctx.save();
             ctx.translate(event.x, event.y);
             if (scale !== 1) ctx.scale(scale, scale);
+            if (event.tap) event.tap(ctx, event);
             if (event.type === 'bump') {
                 contact(ctx, event, metal);
                 ctx.restore();

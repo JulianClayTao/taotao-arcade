@@ -1,3 +1,5 @@
+import { timing } from './itemTiming.js';
+
 // 碰撞先落在木盘，只有已经揭晓的物件才叠加相应材质。
 export const lanternMaterials = [
     'paper', // 宫灯
@@ -18,15 +20,15 @@ export const lanternMaterials = [
 export const lanternTaps = [
     ['springPipa', 1, 0.59, 'clap', 'lanternWick', 0.68], // 宫灯，纸面和竹骨轻弹
     ['springCitrus', 1, 0.6, 'spark', 'springZest', 0.86], // 年橘，橘皮迸裂
-    ['springKoi', 1, 0.57, 'spark', 'springFlute', 0.68], // 锦鲤灯，先低后高的两颗气泡
+    ['springKoi', 1, 0.57, 'spark', 'springFlute', 0.68], // 锦鲤灯，纸灯轻响，水泡上浮
     ['springPocket', 1, 0.61, 'cymbal', 'unseal', 0.85], // 红包，纸封弹开
     ['springCrack', 1, 0.64, 'cymbal', 'fuse', 0.94], // 爆竹，三声脆响
     ['springLamb', 1, 0.57, 'rattle', 'springHorn', 0.64], // 金羊灯，竹骨轻弹带动金饰
     ['springJiaozi', 1, 0.58, 'clap', 'springSteam', 0.8], // 饺子，落盘回弹
     ['springGold', 0.94, 0.6, 'cymbal', 'ingot', 0.84], // 元宝，厚重金属碰响
     ['springLionTap', 1, 0.59, 'clap', 'springDanceDrum', 0.85], // 醒狮头，单击转三连鼓
-    ['springString', 1, 0.6, 'rattle', 'tapBeads', 0.78], // 中国结，流苏和串珠
-    ['springFire', 1, 0.54, 'spark', 'lanternRocket', 1.12], // 烟花筒，升空哨音
+    ['springString', 1, 0.6, 'rattle', 'silkUnwind', 0.84], // 中国结，抽绳收结后落珠
+    ['springFire', 1, 0.54, 'spark', 'lanternRocket', 1.12], // 烟花筒，点选引信，消除才升空
     ['springFu', 1, 0.6, 'select', 'springStamp', 0.85] // 倒福字，展纸贴福
 ];
 
@@ -37,8 +39,8 @@ const replies = {
         [0.21, 'chime', 1.12, 0.24]
     ],
     springKoi: [
-        [0.13, 'splash', 1.08, 0.42],
-        [0.32, 'drop', 1.37, 0.24]
+        [0.126, 'splash', 1.12, 0.32],
+        [0.313, 'drop', 1.31, 0.17]
     ],
     springPocket: [
         [0.08, 'coinSpin', 1.15, 0.36],
@@ -54,16 +56,17 @@ const replies = {
         [0.29, 'hoof', 1.09, 0.36],
         [0.34, 'chime', 1.24, 0.24]
     ],
+    springJiaozi: [[timing.plate, 'porcelain', 1.04, 0.49]],
     springGold: [
         [0.16, 'weight', 0.8, 0.52],
         [0.18, 'ingot', 0.76, 0.4],
         [0.28, 'coinSpin', 0.85, 0.23]
     ],
     springString: [
-        [0.11, 'silk', 1.32, 0.28],
-        [0.26, 'chime', 1.05, 0.34]
+        [0.12, 'silk', 1.25, 0.14],
+        [timing.knot, 'chime', 1.17, 0.23]
     ],
-    springFire: [[0.29, 'salute', 1.18, 0.36]]
+    springFire: [[timing.salute, 'salute', 1.18, 0.36]]
 };
 
 // 独立轮换播放器，连点、连消和背景声互不截断。
@@ -76,6 +79,7 @@ const tapCues = {
     coinSpin: { source: 'tapMoon', voices: 2 },
     hoof: { source: 'tapBamboo', voices: 2 },
     weight: { source: 'lanternLand' },
+    porcelain: { source: 'springJiaozi' },
     silk: { source: 'brush' },
     salute: { source: 'lanternSky' },
     unseal: { source: 'flip' }
@@ -89,6 +93,8 @@ for (const [name, rate, volume, reply, impact, impactGain] of lanternTaps) {
 
 export const lanternCues = {
     ...tapCues,
+    silkLift: { volume: 0.5 },
+    wickRun: { volume: 0.41 },
     press: { source: 'springClap', volume: 0.081, voices: 2 },
     paperTap: { source: 'lanternPaper', volume: 0.08, voices: 3 },
     coinTap: { source: 'lanternCoin', volume: 0.08, voices: 3 },
@@ -126,7 +132,7 @@ export const lanternCues = {
     joy: { source: 'springJoy' }
 };
 
-// 每招只用一声轻提示和一声清脆的拨弦。余音已经包含在命中声里，收尾不再补敲。
+// 起势和命中保留单一主声，沿途声响由飞行、破封和收回的动作触发。
 export const lanternSkills = [
     {
         // 灯映长街
@@ -141,23 +147,23 @@ export const lanternSkills = [
     {
         // 金玉满堂
         lanternRise: [['coin', 1.15, 0.31]],
-        lanternStrike: [['rich', 1, 0.58]]
+        lanternStrike: [['ingot', 0.93, 0.56]]
     },
     {
         // 爆竹迎春
-        lanternRise: [['rocket', 1.08, 0.25]],
-        lanternStrike: [['lion', 1, 0.58]]
+        lanternRise: [['wickRun', 1, 0.41]],
+        lanternStrike: [['fuse', 0.92, 0.58]]
     },
     {
         // 福从天降
         lanternRise: [['paper', 0.95, 0.29]],
-        lanternStrike: [['luckyRain', 1, 0.59]]
+        lanternStrike: [['silkLift', 1, 0.54]]
     },
     {
         // 三阳开泰、万家齐明
         lanternRise: [['rattle', 1.1, 0.32]],
         awakeRise: [['spark', 1.12, 0.29]],
-        lanternStrike: [['dance', 1, 0.59]],
+        lanternStrike: [['dance', 1, 0.48]],
         awakeStrike: [['bloom', 1, 0.59]]
     }
 ];

@@ -21,8 +21,7 @@ export const levels = [
         blind: 0.49,
         middleBlind: 0.64,
         bottomBlind: 0.48,
-        openingGroups: [3, 3, 2, 2, 2, 2],
-        fruitGroups: [3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1],
+        openingGroups: [3, 3, 2, 2, 2, 2, 2, 2, 2, 2, 2, 1],
         layers: [10, 9, 9, 8, 2],
         tools: { undo: 1, hint: 1, shuffle: 1 }
     }
