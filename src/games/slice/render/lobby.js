@@ -2,16 +2,16 @@ import { gild } from './summon.js';
 import { drawAgeNotice } from './ageNotice.js';
 import { drawBook, drawProduce } from './fruitBook.js';
 import { miniature } from './miniature.js';
-import { titleAt, drawYearHint, drawYearTitle } from './yearTitle.js';
 import { cloudTrim, goldButton } from './lanternHud.js';
 import { glint } from './motifBurst.js';
 import { themes } from '../config/themes.js';
-import { yearTitle, yearThemes as themeKeys } from '../utils/newYear.js';
 import { recordDay } from '../utils/records.js';
 import { box, line, oval, label, gradient } from '../../../utils/canvas.js';
 import { themeStyles } from '../config/themeStyles.js';
 import { drawLogo } from '../services/themeImages.js';
 
+// 展台顺序与品牌图集的前五格对应。
+const themeKeys = ['orchard', 'jade', 'workshop', 'lantern', 'meadow'];
 const names = ['果园', '玉境', '工坊', '灯火', '森林'];
 const tabs = ['book', 'skills', 'stats', 'achieve'];
 const captions = ['图鉴', '组合技', '个人战绩', '成就'];
@@ -54,8 +54,6 @@ export function clubButtonStyle({ left, top, scale, theme }) {
 export function lobbyAt(x, y, h, parkedTheme) {
     // 齿轮保持小巧，手指可点击的范围比图标多留一圈。
     if (Math.hypot(x - settingsX, y - headerY) <= 25) return 'settings';
-    const title = titleAt(x, y, h);
-    if (title) return title;
     const { arrows, shelf, start, footer } = rows(h);
     if (!parkedTheme && Math.abs(y - arrows) < 26) {
         if (Math.abs(x - 25) < 23) return 'prev';
@@ -275,36 +273,21 @@ export function drawLobby(ctx, state, layout, art, time, alpha = 1, press, arriv
     drawProduce(ctx, art.produce, themes[state.theme].samples[1], 32, headerY, 30);
     ctx.shadowColor = lantern ? '#210b0a' : paper;
     ctx.shadowBlur = 5;
-    const titleTag = yearTitle(state.year);
-    const gold = state.year?.badges.length === themeKeys.length;
-    if (gold) {
-        ctx.save();
-        ctx.shadowColor = '#ff9400';
-        ctx.shadowBlur = 7;
-        oval(ctx, 32, headerY, 21, 21, null, '#b76016', 4);
-        oval(ctx, 32, headerY, 21, 21, null, '#ffe189', 2);
-        glint(ctx, 47, headerY - 14, 4, 7, '#fff5c2');
-        ctx.restore();
-    }
-    if (titleTag) {
-        ctx.save();
-        ctx.shadowBlur = 0;
-        box(ctx, 50, headerY - 10, 57, 20, 8, '#431c28ed', '#ffdd84', 1);
-        label(ctx, titleTag, 78.5, headerY, 10.5, '#ffedb2', 900);
-        ctx.restore();
-    } else label(ctx, '云游客', 79, headerY, 14, lantern ? '#ffe4ad' : ink, 800);
-    drawYearTitle(ctx, art.logo, h, time, state.knock);
-    if (!drawYearHint(ctx, state, h, time)) {
-        const dateY = h * 0.185;
-        const date = new Date();
-        const dateTitle = '今日挑战  ·  ' + (date.getMonth() + 1) + '月' + date.getDate() + '日';
-        const progress = state.stats.day === recordDay(date) ? state.stats.todayBest : 0;
-        const title = progress ? '今日最佳进度  ·  ' + progress + '%' : dateTitle;
-        if (lantern) {
-            cloudTrim(ctx, 79, dateY);
-            gild(ctx, title, dateY, 15, '#160d1a');
-        } else label(ctx, title, 195, dateY, 16.5, ink, 900);
-    }
+    label(ctx, '云游客', 79, headerY, 14, lantern ? '#ffe4ad' : ink, 800);
+
+    const dateY = h * 0.185;
+    const titleTop = 63;
+    const titleBottom = dateY - 14;
+    const titleWidth = Math.min(247, (titleBottom - titleTop) * 3.2);
+    drawLogo(ctx, art.logo, 195, (titleTop + titleBottom) / 2, titleWidth);
+    const date = new Date();
+    const dateTitle = '今日挑战  ·  ' + (date.getMonth() + 1) + '月' + date.getDate() + '日';
+    const progress = state.stats.day === recordDay(date) ? state.stats.todayBest : 0;
+    const title = progress ? '今日最佳进度  ·  ' + progress + '%' : dateTitle;
+    if (lantern) {
+        cloudTrim(ctx, 79, dateY);
+        gild(ctx, title, dateY, 15, '#160d1a');
+    } else label(ctx, title, 195, dateY, 16.5, ink, 900);
     ctx.shadowColor = 'transparent';
     switcher(ctx, state, art, h, time, press, arrival);
     const start = state.parkedTheme ? '果园临时挑战' : '开始挑战';

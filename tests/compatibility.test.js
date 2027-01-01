@@ -320,21 +320,21 @@ test('大厅不重复展示启动页适龄标识，来回切换主题只下载�
     assert.ok(app.resources.has('music/breeze.mp3'));
 });
 
-test('微信五场新年彩蛋只使用当前主题和主包，回大厅后保留纪念章及原有战绩', async (t) => {
+test('微信五个主题的标题不响应连点，大厅保留今日挑战且不改写进度', async (t) => {
     const code = await wechatEntry();
     for (const theme of Object.keys(themes)) {
         const app = await launch(t, code, theme, { lobby: true });
         const requests = [...app.requests];
+        const before = app.records.get(storageKey);
+        assert.ok(
+            app.labels.some((text) => text.startsWith('今日挑战')),
+            theme
+        );
         for (const x of [130, 163, 261]) app.tap({ x, y: 88 });
         app.draw(164);
         assert.deepEqual(app.requests, requests);
-        assert.ok(app.labels.includes('再看一次'), theme);
-        const saved = JSON.parse(app.records.get(storageKey));
-        assert.deepEqual(saved.newYear2027, { badges: [theme], witness: false });
-        assert.equal(saved.fruitStats.runs.length, 0);
-        app.tap({ x: 357, y: 35 });
-        app.draw(1);
-        assert.ok(app.labels.includes('开始挑战'));
+        assert.ok(app.labels.includes('开始挑战'), theme);
+        assert.equal(app.records.get(storageKey), before);
     }
 });
 

@@ -15,12 +15,9 @@ export function clutchTrial() {
 export function createGame(storage, ...args) {
     const params = new URLSearchParams(location.search);
     const theme = params.get('challenge');
-    const year = params.get('year');
-    const festive = year === 'midnight' || year === 'theme' || year === 'friends';
-    if (!festive && !Object.keys(themes).includes(theme)) return start(storage, ...args);
+    if (!Object.keys(themes).includes(theme)) return start(storage, ...args);
     // 网页直达试玩不读写正式进度，刷新即可重试。
     const isolated = { ...storage, load: () => null, save: () => true };
-    if (festive) return start(isolated, ...args, undefined, undefined, year);
     const trial = { theme };
     if (params.get('clutch') === '1') Object.assign(trial, clutchTrial());
     return start(isolated, ...args, undefined, trial);

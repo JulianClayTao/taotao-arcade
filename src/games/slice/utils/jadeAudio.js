@@ -15,12 +15,6 @@ const touches = [
     { rate: 1.009, gain: 1.02, body: 0.89 }
 ];
 const themed = new Set(['select', 'land', 'hit', 'slam']);
-const finaleClips = ['comet', 'willow'];
-const showCues = {
-    toolMotor: itemSounds.workshop.cues.toolMotor,
-    jadeThunder: itemSounds.jade.cues.jadeThunder,
-    jadeFrost: itemSounds.jade.cues.jadeFrost
-};
 
 export function createJadeAudio(createSound, theme = 'jade') {
     const channels = new Map();
@@ -51,7 +45,7 @@ export function createJadeAudio(createSound, theme = 'jade') {
         if (old?.source === source && old.clips.length === voices) return;
         for (const clip of old?.clips ?? []) clip?.dispose?.();
         // 轮换声部让连续落槽的前一声自然收尾。
-        const file = `assets/${source}.${cue.format ?? 'wav'}`;
+        const file = `assets/${source}.wav`;
         const clips = Array.from({ length: voices }, () => createSound?.(file));
         channels.set(name, { source, clips, index: 0 });
     }
@@ -222,14 +216,6 @@ export function createJadeAudio(createSound, theme = 'jade') {
     }
 
     function play(name, value = 0, kind) {
-        // 松手后有一段安静的转场，趁此时解码长尾音，不占普通对局的预加载时间。
-        if (name === 'prepareFinale') {
-            for (const clip of finaleClips) {
-                profile[clip] = { format: 'mp3', volume: 1, voices: clip === 'willow' ? 2 : 1 };
-                prepareChannel(clip, profile[clip]);
-            }
-            return;
-        }
         if (name === 'select' || name === 'pop' || name === 'launch') sequence = null;
         if (name === 'lastPulse') return strike(name, 1, value < 4 ? 0.33 : 0.19);
         // 撞击随连消逐次加重，低频先收住，再让主题材质和后续的奖励音出头。
@@ -247,11 +233,6 @@ export function createJadeAudio(createSound, theme = 'jade') {
         if (name === 'castBeat') {
             const [, clip, speed, gain] = value;
             if (typeof clip === 'number') return accent(itemSounds[theme].taps[clip], gain, speed);
-            // 跨主题演出按需借用声道。普通对局不预载，换主题时仍由 setTheme 统一释放。
-            if (!profile[clip] && showCues[clip]) {
-                profile[clip] = showCues[clip];
-                prepareChannel(clip, profile[clip]);
-            }
             return strike(clip, speed, gain);
         }
         const skill = castSounds[theme][value];

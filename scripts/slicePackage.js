@@ -15,7 +15,6 @@ import {
 import { game } from '../src/config/games.js';
 import { themes } from '../src/games/slice/config/themes.js';
 import { createJadeAudio } from '../src/games/slice/utils/jadeAudio.js';
-import { yearSound, friendSound } from '../src/games/slice/utils/yearSound.js';
 import { filesFor } from '../src/games/slice/services/themeImages.js';
 
 const retired = new Set(['lanternHit.wav', 'lanternSlam.wav', 'lanternCrackle.wav']);
@@ -36,12 +35,9 @@ export function slicePackages() {
     for (const theme of Object.keys(themes)) {
         if (theme !== 'orchard') groups[theme] = [];
         const files = new Set(filesFor(theme));
-        const sound = createJadeAudio((path) => {
+        createJadeAudio((path) => {
             files.add(basename(path));
         }, theme);
-        // 只登记路径，不创建播放器。演出会按需借用其他主题的声道，须计入依赖。
-        yearSound(sound.play, theme, true, -1, Infinity);
-        friendSound(sound.play, -1, Infinity);
 
         for (const file of files) {
             if (theme === 'orchard' || owners.has(file)) shared.add(file);

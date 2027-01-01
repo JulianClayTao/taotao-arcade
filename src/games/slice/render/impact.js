@@ -1,7 +1,5 @@
 import { center, trayPoint } from './layout.js';
-import { glint } from './motifBurst.js';
 import { capacity } from '../utils/board.js';
-import { yearThemes } from '../utils/newYear.js';
 import { box, line, oval, label } from '../../../utils/canvas.js';
 import { themeStyles } from '../config/themeStyles.js';
 
@@ -158,24 +156,6 @@ function rescue(ctx, layout, hit) {
     ctx.restore();
 }
 
-function goldShower(ctx, { x, y, age, power }) {
-    const t = age / shockTime;
-    const radius = (1 - (1 - t) ** 3) * (85 + 16 * power);
-    ctx.save();
-    ctx.globalAlpha = 1 - t * t;
-    ctx.shadowColor = '#ff8700';
-    ctx.shadowBlur = 6;
-    for (let i = 0; i < 22; i++) {
-        const a = i * 2.4;
-        const r = radius * (1 - 0.08 * (i % 5));
-        const px = x + Math.cos(a) * r;
-        const py = y + Math.sin(a) * r + 48 * t * t;
-        const size = Math.sin(t * Math.PI) * (2 + (i % 5));
-        glint(ctx, px, py, size, size * 1.6, i % 2 ? '#ffdc54' : '#fffeed');
-    }
-    ctx.restore();
-}
-
 export function createImpact(play) {
     const landings = [];
     let pressure = -1;
@@ -223,10 +203,7 @@ export function createImpact(play) {
             }
             if (frame.contact) compression(ctx, frame.center, layout);
             if (!hit) return;
-            if (hit.age < shockTime) {
-                shock(ctx, hit, layout);
-                if (state.year?.badges.length === yearThemes.length) goldShower(ctx, hit);
-            }
+            if (hit.age < shockTime) shock(ctx, hit, layout);
             if (hit.clutch) rescue(ctx, layout, hit);
             hit.age += dt;
             if (hit.age >= (hit.clutch ? rescueTime : shockTime)) hit = null;

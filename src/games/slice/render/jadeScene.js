@@ -316,7 +316,7 @@ function spine(layout, frame) {
 }
 
 // 轻量画面也沿用同一条空间曲线。背鳍、甲片与鬃毛随节段切线转动。
-export function riverDragon(ctx, points, golden) {
+function riverDragon(ctx, points, golden) {
     const ink = golden ? '#802113' : '#052e3a';
     const mid = golden ? '#eb7412' : '#008882';
     const light = golden ? '#fff183' : '#67ffdd';

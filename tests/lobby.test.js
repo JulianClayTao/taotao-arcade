@@ -19,6 +19,45 @@ test('大厅只保留齿轮热区，原分享和适龄位置不再响应点击',
     }
 });
 
+test('跨零点时大厅保持可操作，标题和日期不触发额外场景', async (t) => {
+    const { game, frame, advance } = await openSlice(t);
+    const midnight = new Date(2027, 0, 1).getTime();
+    let now = midnight - 5000;
+    t.mock.method(Date, 'now', () => now);
+    advance(1500);
+    assert.ok(frame.labels.some((text) => text.startsWith('今日挑战')));
+    for (const x of [130, 163, 261]) assert.equal(game.hit(x, 88), false);
+    now = midnight;
+    advance(5500);
+    assert.ok(game.clubButton);
+    assert.ok(game.hit(195, 552));
+    assert.equal(frame.saved, null);
+});
+
+test('旧活动存档只显示常规成就，下次保存保留战绩和设置', async (t) => {
+    const fruitStats = readRecords({ best: 5, wins: 2, seen: [1, 4, 7] });
+    const saved = {
+        newYear2027: { badges: order, witness: true },
+        fruitStats,
+        muted: true,
+        musicMuted: false
+    };
+    const { game, frame, tap } = await openSlice(t, null, { saved });
+    assert.ok(frame.labels.includes('云游客'));
+    tap(327, 638);
+    assert.ok(frame.labels.includes('我的成就'));
+    assert.ok(frame.labels.includes('清盘高手'));
+    assert.equal(game.hit(195, 551), false);
+    assert.deepEqual(frame.saved.newYear2027, saved.newYear2027);
+    tap(332, 165);
+    tap(121, 456);
+    assert.equal(frame.saved.newYear2027, undefined);
+    assert.deepEqual(frame.saved.fruitStats, fruitStats);
+    assert.equal(frame.saved.muted, true);
+    assert.equal(frame.saved.musicMuted, false);
+    assert.equal(frame.saved.theme, 'jade');
+});
+
 for (const theme of ['workshop', 'jade']) {
     test(theme + ' 远景中按下悬浮物件仍能命中，取消后恢复原状', async (t) => {
         const { game, frame, advance } = await openSlice(t, null, { openLobby: theme });

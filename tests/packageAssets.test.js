@@ -16,7 +16,6 @@ import {
 import { createPackages } from '../src/platforms/wechatPackages.js';
 import { themes } from '../src/games/slice/config/themes.js';
 import { createJadeAudio } from '../src/games/slice/utils/jadeAudio.js';
-import { yearSound, friendSound } from '../src/games/slice/utils/yearSound.js';
 import { filesFor } from '../src/games/slice/services/themeImages.js';
 
 test('素材目录仅保留实际使用的图片、背景音乐及音效', async () => {
@@ -32,10 +31,9 @@ test('素材目录仅保留实际使用的图片、背景音乐及音效', async
         assert.deepEqual([format, width, height], ['jpeg', 500, 400]);
         assert.ok(bytes.length < 58000);
 
-        const sound = createJadeAudio((path) => {
+        createJadeAudio((path) => {
             required.add(path.slice('assets/'.length));
         }, theme);
-        sound.play('prepareFinale');
     }
 
     const files = await readdir(new URL('../src/games/slice/assets/', import.meta.url));
@@ -58,30 +56,29 @@ test('森林图片及玩偶拟音随森林分包下载，不影响首次打开�
     for (const file of filesFor('orchard')) assert.ok(!forest.has(file), file);
 });
 
-test('玉境与工坊独有音效随主题加载，共用拟音及跨年借用的声道留在主包', () => {
+test('玉境与工坊独有音效随主题加载，共用拟音留在主包', () => {
     const groups = slicePackages();
     const packs = createPackages(groups);
     for (const [theme, file] of [
         ['jade', 'jadeRoar.wav'],
+        ['jade', 'jadeThunder.wav'],
+        ['jade', 'jadeFrost.wav'],
+        ['workshop', 'toolMotor.wav'],
         ['jade', 'tapLotus.wav'],
         ['workshop', 'tapPiston.wav'],
         ['workshop', 'workshopSlam.wav']
     ]) {
         assert.equal(packs.resolvePath('assets/' + file), theme + '/' + file);
     }
-    for (const file of ['tapBamboo.wav', 'jadeThunder.wav', 'jadeFrost.wav', 'toolMotor.wav']) {
-        assert.equal(packs.resolvePath('assets/' + file), 'assets/' + file);
-    }
+    assert.equal(packs.resolvePath('assets/tapBamboo.wav'), 'assets/tapBamboo.wav');
     const files = Object.values(groups).flat();
     assert.equal(new Set(files).size, files.length);
 
     for (const theme of Object.keys(themes)) {
-        const sound = createJadeAudio((path) => {
+        createJadeAudio((path) => {
             const root = packs.resolvePath(path).split('/')[0];
             assert.ok(root === 'assets' || root === theme, theme + ' 不能跨包读取 ' + path);
         }, theme);
-        yearSound(sound.play, theme, true, -1, 9);
-        friendSound(sound.play, -1, 16);
     }
 });
 

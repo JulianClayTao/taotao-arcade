@@ -3,8 +3,6 @@ import assert from 'node:assert/strict';
 
 import { openSlice } from './utils/sliceHost.js';
 import { game as config } from '../src/config/games.js';
-import { starHoldMs } from '../src/games/slice/utils/newYear.js';
-import { starY } from '../src/games/slice/render/friendShow.js';
 
 async function withMusic(t, options = {}) {
     const events = [];
@@ -55,48 +53,6 @@ test('进入后才起播，换主题和切前后台复用同一首曲子，图�
     await reload();
     assert.equal(events.at(-1), 'dispose');
     assert.equal(events.filter((event) => event === 'create').length, 1);
-});
-
-async function startFriendShow(t, musicMuted = false) {
-    const host = await withMusic(t, { saved: { musicMuted }, yearPreview: 'friends' });
-    const { game, view, advance } = host;
-    const star = { x: view.width / 2, y: starY(view.height) };
-    game.input({ ...star, type: 'down' });
-    advance(starHoldMs);
-    game.input({ ...star, type: 'up' });
-    return host;
-}
-
-test('好友彩蛋只在主烟花时压低配乐，读信、切回前台和重播共用同一条音轨', async (t) => {
-    const { game, advance, events, frame, tap } = await startFriendShow(t);
-    const intro = events.at(-1);
-    assert.ok(intro > 0);
-    advance(7800);
-    const burst = events.at(-1);
-    assert.ok(burst > 0 && burst < intro);
-    const start = events.length;
-    advance(3000);
-    const ramp = events.slice(start);
-    assert.ok(ramp.length > 1 && ramp.length <= 12);
-    assert.ok(ramp.every((v, i) => v > (i ? ramp[i - 1] : burst)));
-    const letter = events.at(-1);
-    assert.ok(letter > intro);
-    advance(5000);
-    assert.ok(frame.labels.includes('2027，新年快乐！'));
-    assert.equal(events.length, start + ramp.length);
-    game.suspend();
-    assert.equal(events.at(-1), 'pause');
-    advance(5000);
-    assert.equal(events.at(-1), letter);
-    tap(279, 631);
-    assert.equal(events.at(-1), intro);
-    assert.equal(events.filter((event) => event === 'create').length, 1);
-});
-
-test('关闭背景音乐后，好友彩蛋读信阶段不会自动开声', async (t) => {
-    const { advance, events } = await startFriendShow(t, true);
-    advance(16000);
-    assert.deepEqual(events, []);
 });
 
 test('旧静音存档默认不下载音乐，分别切换音效和音乐后读档保留两项设置', async (t) => {

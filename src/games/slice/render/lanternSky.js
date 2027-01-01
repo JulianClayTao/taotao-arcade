@@ -44,7 +44,7 @@ function halo(ctx, x, y, r, color, intensity) {
     ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
 }
 
-export function lightTown(ctx, energy, h, time, waves, show) {
+function lightTown(ctx, energy, h, time, waves, show) {
     const sy = h / 693;
     ctx.globalCompositeOperation = 'lighter';
     const lit = show ? 1 : energy.progress;

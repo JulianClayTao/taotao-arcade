@@ -1,5 +1,5 @@
 import { clipBowl, glassView, drawGlassBase, drawGlassFront } from './glass.js';
-import { positions, fillSurface, drawBackdrop } from './layout.js';
+import { positions, drawBackdrop } from './layout.js';
 import { fruitItem } from './produce.js';
 import { drawFruitHud } from './fruitHud.js';
 import { moveJade, castCaption, drawJadeAim } from './jadeCast.js';
@@ -13,7 +13,7 @@ import { workshopSky, workshopMagic } from './workshopMagic.js';
 import { boardTotal, introCount, challengeCount } from '../config/levels.js';
 import { themes, introItems } from '../config/themes.js';
 import { missionText } from '../utils/mission.js';
-import { line, oval, label, gradient } from '../../../utils/canvas.js';
+import { line, oval, label } from '../../../utils/canvas.js';
 import { themeStyles } from '../config/themeStyles.js';
 
 // 实战、试招和通关共用同一组场景层。灯市的常驻夜空由烟花实例更新。
@@ -251,25 +251,6 @@ export function displayPoint(layout, point) {
     };
 }
 
-// 直接改变原陈列网格的姿态，升到不同高度后卷成一束火线，不改变盘面或抽取下一局随机数。
-function launchItems(items, age, layout, v) {
-    for (const item of items) {
-        const id = item.tile.id;
-        const lift = ease((age - 0.04 * (id % 6)) / 0.86);
-        const soar = ease((age - 1.02 - 0.026 * (id % 7)) / 0.63);
-        const angle = id * 2.4 + lift * 0.83 + soar * 2.9;
-        const radius = (130 + 64 * Math.cos(id * 7.4)) * (1 - soar);
-        const centerY =
-            v.y - layout.height * (0.2 - 0.07 * Math.sin(id * 3.14 + 1)) - 12 * (id % 5);
-        item.x = mix(item.x, 195 + radius * Math.cos(angle), lift);
-        item.y = mix(item.y, centerY + 79 * Math.sin(angle), lift) - layout.height * 0.45 * soar;
-        item.size *= (1 - lift * 0.49) * (1 - 0.98 * soar);
-        item.ry += lift * 1.2 + soar * 3;
-        item.rz += Math.sin(id) * (lift + 3 * soar);
-        item.glow = lift * (0.24 + 0.65 * soar);
-    }
-}
-
 function display(ctx, layout, art, produce, board, view, frame) {
     const { time, launch, touch, t, press, offset, outgoing } = frame;
     const v = glassView(layout, t, art.theme);
@@ -281,7 +262,6 @@ function display(ctx, layout, art, produce, board, view, frame) {
     ctx.translate(-195, -v.y);
     drawGlassBase(ctx, v, art.theme, art.energy);
     const items = entryItems(board, layout, v, time, launch, touch, art.theme);
-    if (frame.age !== undefined) launchItems(items, frame.age, layout, v);
     if (press?.item) {
         const item = items.find((other) => other.tile === press.item.tile);
         if (item) {
@@ -293,58 +273,13 @@ function display(ctx, layout, art, produce, board, view, frame) {
         }
     }
     ctx.save();
-    if (t < 0.57 && !(frame.age > 0.38)) clipBowl(ctx, v);
+    if (t < 0.57) clipBowl(ctx, v);
     produce.draw(ctx, items, layout.height, outgoing ? art : null);
     ctx.restore();
     drawGlassFront(ctx, v, art.theme, art.energy);
     if (art.theme !== 'lantern' && t < 0.35) {
         atmosphere(ctx, layout.height, time, 1 - t / 0.35, art.theme);
     }
-    ctx.restore();
-}
-
-// 五张原景保留各自的透视和响应层，随烟花脉冲短暂照亮天空、桌面和容器。
-export function drawYearHall(ctx, layout, art, produce, board, time, dt, show) {
-    const { age, flash } = show;
-    const h = layout.height;
-    const dark = ease(age / 1.25);
-    const pan = ease((age - 0.4) / 2.7);
-    art.energy.power = Math.max(art.energy.power, flash);
-    art.energy.festival = flash;
-    ctx.save();
-    if (!layout.lantern) {
-        ctx.translate(-195 * pan * 0.12, 0);
-        ctx.scale(1 + 0.12 * pan, 1 + 0.18 * pan);
-    }
-    background(ctx, art, layout, 0, dt, true);
-    ctx.restore();
-    ctx.save();
-    const night = gradient(ctx, 0, h, '#060923f5', '#0b0920ff');
-    night.addColorStop(0.46, layout.lantern ? '#15052542' : '#09082992');
-    ctx.globalAlpha = dark * (1 - flash * 0.24);
-    ctx.fillStyle = night;
-    fillSurface(ctx, layout);
-    if (flash > 0) {
-        ctx.globalAlpha = flash * 0.28;
-        ctx.globalCompositeOperation = 'lighter';
-        ctx.fillStyle = gradient(ctx, 0, h, show.tint, '#ff950500');
-        fillSurface(ctx, layout);
-    }
-    ctx.restore();
-    if (age >= 2.2) return;
-    const view = displayView(h, art.theme);
-    view.top += h * (0.21 * dark + 0.23 * ease((age - 1.42) / 0.85));
-    ctx.save();
-    ctx.globalAlpha = 1 - ease((age - 1.43) / 0.75);
-    const offset = Math.sin(54 * age) * Math.max(0, 1 - age * 2.1) * 8;
-    display(ctx, layout, art, produce, board, view, {
-        time,
-        launch: null,
-        touch: 1,
-        t: 0,
-        offset,
-        age
-    });
     ctx.restore();
 }
 

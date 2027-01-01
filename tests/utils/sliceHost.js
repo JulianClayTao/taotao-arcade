@@ -90,8 +90,7 @@ export async function openSlice(t, savePoster, options = {}) {
                 options.sharing,
                 options.createMusic,
                 mesh,
-                options.trial,
-                options.yearPreview
+                options.trial
             );
             game.resize(view);
         });
